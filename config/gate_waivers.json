@@ -5,6 +5,12 @@
       "file": "src/release/gate.py",
       "contains": "checkSyntax",
       "reason": "Disproved by test: jsc's checkSyntax(path) reads the file at that path; tests/test_gate.py::test_javascript_check_really_reads_each_file runs the real checker and catches a broken file at line 1."
+    },
+    {
+      "rule": "REV:correctness",
+      "file": "src/audio/dialogue_tts.py",
+      "contains": "interactions",
+      "reason": "Disproved against the installed SDK: google-genai's Client has interactions.create (GeminiNextGenInteractions); tests/test_project_flow.py::test_the_installed_google_sdk_has_the_interactions_api_that_gemini_voices_use checks it."
     }
   ]
 }

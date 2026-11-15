@@ -165,3 +165,11 @@ def test_gemini_calls_have_a_time_limit():
     client = llm.GeminiChatClient(model="gemini-3.8-flash", name="cloud", api_key="fake-key")
     options = client.client._api_client._http_options
     assert llm.GEMINI_TIMEOUT_MS == 300_000 and options.timeout == llm.GEMINI_TIMEOUT_MS
+
+
+def test_the_installed_google_sdk_has_the_interactions_api_that_gemini_voices_use():
+    """Model reviewers trained on older SDKs claim genai.Client has no `interactions`; check the installed one."""
+    from google import genai
+
+    client = genai.Client(api_key="fake-key")
+    assert callable(getattr(client.interactions, "create", None))

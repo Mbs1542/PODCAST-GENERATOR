@@ -310,7 +310,9 @@ class JobRunner:
             self._stage(project.id, "מוריד את ההקלטה")
             media = self._download_link(project, source_dir)
         else:
-            files = [p for p in source_dir.iterdir() if p.is_file()]
+            # the recording, never a hidden file macOS or Windows leaves there (.DS_Store, Thumbs.db)
+            files = sorted(p for p in source_dir.iterdir() if p.is_file() and not p.name.startswith(".")
+                           and p.name.lower() not in ("thumbs.db", "desktop.ini"))
             if not files:
                 raise JobError("קובץ המקור חסר")
             media = files[0]
