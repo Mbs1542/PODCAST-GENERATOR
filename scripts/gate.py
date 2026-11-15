@@ -57,7 +57,10 @@ def main() -> int:
     outputs = _outputs()
     stages = []
 
+    waivers = g.load_waivers(ROOT)
+
     def say(stage: g.StageResult) -> g.StageResult:
+        g.apply_waivers(stage.findings, waivers)  # so the line printed for a stage already counts accepted findings out
         blocking = sum(f.blocks for f in stage.findings)
         print(f"[{stage.name:8}] {'ok ' if not blocking else 'BLOCK'} {len(stage.findings):4} findings, {blocking} blocking  "
               f"({stage.seconds:.0f}s)  {'; '.join(stage.notes)}", flush=True)
@@ -107,7 +110,7 @@ def main() -> int:
     else:
         stages.append(say(g.timed(lambda: g.stage_links(outputs / "gate" / "links.txt", outputs / "private" / "cookies"))))
 
-    g.apply_waivers([f for s in stages for f in s.findings], g.load_waivers(ROOT))
+    g.apply_waivers([f for s in stages for f in s.findings], waivers)
     passed = g.finish(stages)
     _, commit = g._run(["git", "rev-parse", "HEAD"], ROOT)
     report = g.write_report(outputs / "gate", version, stages, passed, started, commit.strip())
