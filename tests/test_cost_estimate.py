@@ -54,3 +54,13 @@ def test_voices_check_stops_before_spending_on_a_short_or_unusable_plan():
     paid = _Eleven("starter", 2_000, 30_000, {"nimrod": "professional", "danit": "professional"})
     assert check_elevenlabs_ready("key", voices, 25_000, http=paid) == []  # library voices and enough characters
     assert check_elevenlabs_ready("key", voices, None, http=paid) == []  # resuming: nothing to count
+
+
+def test_from_the_plan_only_what_a_podcast_still_adds_is_counted():
+    """At the choice after the transcript the analysis is paid: the podcast adds writing and voices only.
+    Measured on real 2-hour lectures (11,359 words, ~27-30 minute episodes): writing cost $0.40-0.46."""
+    full = estimate_podcast(11_359, 30, today=date(2026, 11, 12))
+    rest = estimate_podcast(11_359, 30, today=date(2026, 11, 12), from_plan=True)
+    assert rest["script"]["high"] < full["script"]["high"] and rest["tokens"]["prompt"] < full["tokens"]["prompt"]
+    assert rest["script"]["low"] <= 0.40 <= rest["script"]["high"] + 0.06  # the measured cost falls in the range
+    assert rest["voice"] == full["voice"]  # the voices are the same either way

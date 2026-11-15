@@ -5,6 +5,7 @@ Every release passes the release gate first (`python -m scripts.gate`); the vers
 ## [3.6.0] - 2026-11-15
 
 - Projects can be renamed (the folder stays; a link project is named after its video). After the transcript, one clear choice: summary only (no voice cost) or summary and podcast in one go, also choosable when creating. Sleep: the Mac is kept awake during jobs (caffeinate), Gemini calls time out after 5 minutes and retry, ElevenLabs parts retry after a dropped connection, and the work log says when the computer slept.
+- The choice after the transcript shows what each option still costs: summary only adds nothing (the analysis is paid); summary + podcast shows the script's share of the Google balance and the ElevenLabs credits, with a warning when the balance or credits are not enough.
 
 ## [3.5.2] - 2026-11-12
 

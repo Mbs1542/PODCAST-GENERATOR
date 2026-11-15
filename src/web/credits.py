@@ -73,6 +73,10 @@ class CreditsLedger:
             data["spend"] = spend[-MAX_ENTRIES:]
             self._write(data)
 
+    def spent_for(self, project: str) -> float:
+        """USD this project (or exam, "exam:<id>") has spent on Google so far."""
+        return round(sum(e.get("usd", 0) for e in self._read().get("spend", []) if e.get("project") == project), 4)
+
     def view(self) -> Dict[str, Any]:
         data = self._read()
         google = data.get("google") or {}

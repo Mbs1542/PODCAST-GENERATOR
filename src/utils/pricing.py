@@ -144,8 +144,12 @@ def estimate_podcast(
     voice: str = "elevenlabs",
     images: int = 0,
     today: Optional[date] = None,
+    from_plan: bool = False,
 ) -> dict:
     """What one episode is likely to cost, before it is made: the script (all engine stages) and the voices.
+
+    from_plan: only what is still to come once the lesson is analysed and planned (the choice after the
+    transcript): writing, checking, revising and polishing the script, and the voices.
 
     The script stages, roughly: cleanup reads the whole transcript and returns fixes; the analysis reads it
     again; the plan reads the analysis; each segment is written from its part of the lecture and the plan,
@@ -157,15 +161,16 @@ def estimate_podcast(
     script_words = max(1.0, float(target_minutes)) * SPEECH_WPM[language]
     lecture, script = transcript_words * tpw, script_words * tpw
     segments = max(3, round(float(target_minutes) / 3.5)) + 2
-    prompt = (lecture * 1.15            # cleanup (with instructions)
-              + lecture + 2000          # analysis
-              + 12000                   # plan
+    prepared = 0.0 if from_plan else 1.0  # cleanup, analysis and plan are already paid once the plan exists
+    prompt = (prepared * (lecture * 1.15  # cleanup (with instructions)
+                          + lecture + 2000  # analysis
+                          + 12000)          # plan
               + lecture + segments * 8000  # writing: each segment's sources and the plan
               + script + lecture        # fact-checking against the lecture
               + script                  # polish
               + (script + lecture) / 3)  # revisions
-    completion = (lecture * 0.25 * 1.3  # cleanup: fixes and section marks, a little thinking
-                  + 8000 + 6000         # analysis and plan, with thinking
+    completion = (prepared * (lecture * 0.25 * 1.3  # cleanup: fixes and section marks, a little thinking
+                              + 8000 + 6000)        # analysis and plan, with thinking
                   + script * 2.2        # writing, with thinking
                   + script * 0.15       # fact-check verdicts
                   + script * 0.3        # polish edits

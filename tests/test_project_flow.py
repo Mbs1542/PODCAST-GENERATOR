@@ -173,3 +173,14 @@ def test_the_installed_google_sdk_has_the_interactions_api_that_gemini_voices_us
 
     client = genai.Client(api_key="fake-key")
     assert callable(getattr(client.interactions, "create", None))
+
+
+def test_the_choice_shows_what_each_option_still_costs(client):  # noqa: F811
+    pid = _upload(client, title="שיעור מחיר")
+    assert wait_idle(client, pid)["status"] == "plan_ready"
+    client.mbs.credits.record("google", 0.1, pid, "ניתוח ותוכנית")
+    full = client.get(f"/api/projects/{pid}/estimate").json()
+    rest = client.get(f"/api/projects/{pid}/estimate", params={"from_plan": 1}).json()
+    assert rest["script"]["high"] < full["script"]["high"]  # the analysis is no longer counted
+    assert rest["spent_so_far"]["usd"] == 0.1 and rest["spent_so_far"]["ils"] > 0
+    assert rest["google"]["low"] <= rest["google"]["high"] and rest["target_minutes"] > 0

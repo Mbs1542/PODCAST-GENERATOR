@@ -351,7 +351,7 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
         _account_cache[key] = (time.time(), account)
         return account
 
-    def _estimate(words: int, minutes: float, voice: str, language: str, images: int = 0) -> Dict[str, Any]:
+    def _estimate(words: int, minutes: float, voice: str, language: str, images: int = 0, from_plan: bool = False) -> Dict[str, Any]:
         from ..utils.pricing import estimate_podcast
 
         env = state.settings_store.read_env()
@@ -359,7 +359,8 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
         default_voice = env.get("DEFAULT_TTS_PROVIDER") or "elevenlabs"
         voice = voice if voice in ("elevenlabs", "gemini", "azure") else (default_voice if default_voice != "auto" else "elevenlabs")
         result = estimate_podcast(words, minutes, language=language, writer=writer,
-                                  writer_model=env.get("GEMINI_TEXT_MODEL") or "gemini-3.8-flash", voice=voice, images=images)
+                                  writer_model=env.get("GEMINI_TEXT_MODEL") or "gemini-3.8-flash", voice=voice, images=images,
+                                  from_plan=from_plan)
         if voice == "elevenlabs":
             account = _voice_account()
             result["voice"]["account"] = account
@@ -407,8 +408,11 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
         return _estimate(words, minutes, voice, language, max(0, min(images, 40)))
 
     @app.get("/api/projects/{project_id}/estimate")
-    def project_estimate(project_id: str, minutes: float = 0) -> Dict[str, Any]:
-        """For the plan screen: the plan's length (or one being edited), this lecture, this project's voices."""
+    def project_estimate(project_id: str, minutes: float = 0, from_plan: int = 0) -> Dict[str, Any]:
+        """For the plan screen: the plan's length (or one being edited), this lecture, this project's voices.
+
+        from_plan=1 (the choice after the transcript): only what a podcast still adds, since the analysis and
+        plan are paid; with what the project has spent so far."""
         from .chain import transcript_stats
 
         project = _get(project_id)
@@ -421,8 +425,12 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
         if not target:
             from ..engine.planner import target_minutes
             target = target_minutes(stats["minutes"])
-        return {**_estimate(stats["words"], target, project.options.get("voice", ""), project.options.get("language", "he")),
-                "lecture_minutes": stats["minutes"], "words": stats["words"]}
+        result = {**_estimate(stats["words"], target, project.options.get("voice", ""), project.options.get("language", "he"),
+                              from_plan=bool(from_plan)),
+                  "lecture_minutes": stats["minutes"], "words": stats["words"]}
+        spent = state.credits.spent_for(project.id)
+        result["spent_so_far"] = {"usd": spent, "ils": round(spent * result["google"]["usd_rate"], 2)}
+        return result
 
     @app.get("/api/voices/elevenlabs/library")
     def elevenlabs_library(language: str = "he") -> Dict[str, Any]:

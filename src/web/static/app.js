@@ -597,13 +597,44 @@ function nextChoice(p) {
       <div class="help" style="margin:0">אפשר להתחיל בסיכום ולהוסיף פודקאסט אחר כך, בכל שלב.</div></div>
     <div class="choices">
       <button class="choice" data-next="summary"><b>סיכום שיעור בלבד</b>
-        <span>מושגי מפתח, עובדות, טעויות נפוצות ושאלות לבדיקה עצמית, ב-HTML, PDF ו-Word, ותיקייה עם התמלול. מוכן תוך שניות, בלי עלות קולות.</span></button>
+        <span>מושגי מפתח, עובדות, טעויות נפוצות ושאלות לבדיקה עצמית, ב-HTML, PDF ו-Word, ותיקייה עם התמלול. מוכן תוך שניות.</span>
+        <span class="price" id="price-summary"><b>בלי עלות נוספת</b></span></button>
       <button class="choice" data-next="podcast"><b>סיכום + פודקאסט</b>
-        <span>כותב את התסריט ומפיק פודקאסט בקולות, עד הסוף. רוצה לשנות קודם את התוכנית? ערוך אותה למטה ואז בחר כאן.</span></button>
-    </div></div>`;
+        <span>כותב את התסריט ומפיק פודקאסט בקולות, עד הסוף. רוצה לשנות קודם את התוכנית? ערוך אותה למטה ואז בחר כאן.</span>
+        <span class="price" id="price-podcast">מחשב מחיר...</span></button>
+    </div>
+    <div class="help" id="price-note" style="margin:0"></div></div>`;
+}
+
+/* The price of each choice, from here on: the analysis is already paid, so the summary adds nothing, and the
+   podcast adds the script (Google balance) and the voices (ElevenLabs credits, or Google for Gemini voices). */
+async function paintChoicePrices(p) {
+  const podcast = document.getElementById("price-podcast");
+  if (!podcast) return;
+  let e;
+  try { e = await api(`/projects/${enc(p.id)}/estimate?from_plan=1`); }
+  catch (_) { podcast.textContent = ""; return; }
+  const shekels = (low, high) => `<bdi dir="ltr">₪${low.toFixed(2)}${high > low + 0.005 ? `–₪${high.toFixed(2)}` : ""}</bdi>`;
+  const google = `${shekels(e.google.low, e.google.high)} מיתרת Google`;
+  let voices = "";
+  if (e.voice.provider === "elevenlabs") {
+    const account = e.voice.account;
+    voices = ` + כ-${num(e.voice.credits)} קרדיטים ב-ElevenLabs${account ? ` (נשארו ${num(account.characters_left)})` : ""}`;
+    if (e.voice.enough === false) voices += ` <span class="bad-text">לא מספיק קרדיטים</span>`;
+  } else if (e.voice.provider === "azure") {
+    voices = ` + קולות Azure (כ-<bdi dir="ltr">$${e.voice.cost.toFixed(2)}</bdi>)`;
+  }
+  podcast.innerHTML = `<b>מחיר משוער: ${google}${voices}</b>`;
+  if (e.google.enough === false) podcast.innerHTML += ` <span class="bad-text">יותר מהיתרה שנשארה ב-Google</span>`;
+  const spent = e.spent_so_far && e.spent_so_far.ils
+    ? `התמלול נעשה במחשב שלך בחינם, והניתוח כבר שולם (<bdi dir="ltr">₪${e.spent_so_far.ils.toFixed(2)}</bdi>). ` : "";
+  const left = e.google.left === null ? "" : ` נשארו ביתרת Google <bdi dir="ltr">₪${e.google.left.toFixed(2)}</bdi>.`;
+  document.getElementById("price-note").innerHTML =
+    `${spent}המחיר לפודקאסט של כ-${Math.round(e.target_minutes)} דקות (משנים את האורך בתוכנית למטה).${left}`;
 }
 
 function bindNextChoice(p) {
+  paintChoicePrices(p);
   document.querySelectorAll("[data-next]").forEach((b) => {
     b.onclick = async () => {
       document.querySelectorAll("[data-next]").forEach((x) => { x.disabled = true; });
