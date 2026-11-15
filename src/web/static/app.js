@@ -220,6 +220,12 @@ function bindDirectionCards(root, onPick, attr = "data-direction") {
 
 function optionSelects() {
   return `
+    <label class="field"><span>מה להכין אחרי התמלול</span>
+      <select id="opt-goal">
+        <option value="ask">אחליט אחרי התמלול (מומלץ: תראה קודם מה המערכת הבינה)</option>
+        <option value="summary">סיכום שיעור בלבד (בלי פודקאסט ובלי עלות קולות)</option>
+        <option value="podcast">סיכום + פודקאסט, עד הסוף בלי לעצור</option>
+      </select></label>
     <div class="field"><span>כיוון הפרק ${guideLink("formats")}</span>
       <div class="style-cards" id="directions">${directionCards("auto")}</div></div>
     <label class="field"><span>כיוון ומיקוד במילים שלך (אופציונלי)</span>
@@ -315,6 +321,7 @@ async function viewNew() {
       voice: document.getElementById("opt-voice").value,
       focus: document.getElementById("opt-focus").value.trim(),
       language: document.getElementById("opt-language").value,
+      goal: document.getElementById("opt-goal").value,
     };
     const startBtn = document.getElementById("start");
     try {
@@ -369,9 +376,11 @@ function stepper(p) {
   const r = rank(p.status);
   // [label, status rank at which the step is done]; the plan counts as done only once a script was written from it
   const steps = [["תמלול", 1], ["תוכנית", 3], ["תסריט", 3], ["פודקאסט", 4], ["סיכום שיעור", 4]];
-  const current = steps.findIndex(([, doneAt]) => r < doneAt);
+  const summaryOnly = Boolean(p.options && p.options.summary_ready) && r < 4;
+  const done = (label, doneAt) => r >= doneAt || (summaryOnly && label === "סיכום שיעור");
+  const current = steps.findIndex(([label, doneAt]) => !done(label, doneAt));
   return `<div class="stepper">${steps.map(([label, doneAt], i) => {
-    const cls = r >= doneAt ? "done" : i === current ? "current" : "";
+    const cls = done(label, doneAt) ? "done" : i === current ? "current" : "";
     return `<div class="step ${cls}"><div class="bar"></div>${label}</div>`;
   }).join("")}</div>`;
 }
@@ -451,6 +460,9 @@ function runPanel(p) {
       ${logBlock(p)}
     </div>`;
   }
+  if (p.error && p.status === "plan_ready") {  // the transcript and analysis are safe: the choice below decides what comes next
+    return `<div class="banner warn"><p>${esc(p.error)} התמלול והניתוח נשמרו: בחר למטה מה להכין.</p></div>`;
+  }
   if (p.error) {
     return `<div class="banner bad"><p>${esc(p.error)}</p>
       <div class="row"><a class="btn" href="#/settings">הגדרות</a><button class="btn primary" data-job="${NEXT_JOB[p.status]}">נסה שוב</button></div></div>`;
@@ -511,13 +523,16 @@ async function viewProject(id, tab) {
 
   render(`
     <div class="page-head">
-      <div><a href="#/" class="small">→ כל הפרויקטים</a><h1>${esc(p.title)}</h1>
+      <div><a href="#/" class="small">→ כל הפרויקטים</a>
+        <div class="row title-row" id="title-row"><h1>${esc(p.title)}</h1>
+          <button class="btn ghost small" id="rename" title="שינוי שם הפרויקט">שנה שם</button></div>
         <div class="sub">${esc(fmtDate(p.created))} · <bdi>${esc(p.source_kind === "url" ? "מקישור" : p.source_name)}</bdi></div></div>
       <div class="row">${statusBadge(p)}<button class="btn ghost danger" id="delete" ${p.running ? "disabled" : ""}>מחק</button></div>
     </div>
     <div class="stack">
       ${stepper(p)}
       <div id="run-panel">${runPanel(p)}</div>
+      ${nextChoice(p)}
       ${active ? `<div><div class="subtabs">${tabs.map(([k, label, ok]) =>
         `<button data-tab="${k}" class="${k === active ? "active" : ""}" ${ok ? "" : "disabled"}>${label}</button>`).join("")}</div>
         <div id="tab-body"><div class="muted">טוען...</div></div></div>` : ""}
@@ -525,6 +540,8 @@ async function viewProject(id, tab) {
     </div>`);
 
   bindJobs(p);
+  bindRename(p);
+  bindNextChoice(p);
   document.getElementById("delete").onclick = async () => {
     if (!confirm(`למחוק את "${p.title}" וכל הקבצים שלו?`)) return;
     try { await api(`/projects/${enc(p.id)}`, { method: "DELETE" }); location.hash = "#/"; } catch (err) { toast(err.message, true); }
@@ -539,6 +556,74 @@ async function viewProject(id, tab) {
     await renderers[active](p, body);
   }
   if (p.running) schedule(() => pollProject(p.id), 1500);
+}
+
+/* Rename: only the name shown (and used for the delivered files) changes; the work stays where it is. */
+function bindRename(p) {
+  const button = document.getElementById("rename");
+  if (!button) return;
+  button.onclick = () => {
+    const row = document.getElementById("title-row");
+    row.innerHTML = `<input type="text" id="rename-input" maxlength="80" value="${esc(p.title)}" aria-label="שם הפרויקט" style="min-width:260px;flex:1">
+      <button class="btn primary" id="rename-save">שמור</button><button class="btn ghost" id="rename-cancel">ביטול</button>`;
+    const input = document.getElementById("rename-input");
+    input.focus();
+    input.select();
+    const save = async () => {
+      const title = input.value.trim();
+      if (!title) return toast("השם לא יכול להיות ריק", true);
+      try {
+        await api(`/projects/${enc(p.id)}`, { method: "PATCH", body: { title } });
+        toast(p.options.output_folder ? "השם עודכן. כדי שגם התיקייה וקבצי ה-Drive יקבלו אותו, לחץ \"עדכן את התיקייה\"." : "השם עודכן");
+        viewProject(p.id, stickyTab());
+      } catch (err) { toast(err.message, true); }
+    };
+    document.getElementById("rename-save").onclick = save;
+    document.getElementById("rename-cancel").onclick = () => viewProject(p.id, stickyTab());
+    input.onkeydown = (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") viewProject(p.id, stickyTab()); };
+  };
+}
+
+/* After the transcript and the analysis: one clear choice, summary only or summary and podcast. */
+function nextChoice(p) {
+  if (p.running || p.notice || p.status !== "plan_ready") return "";
+  if (p.options && p.options.summary_ready) {
+    return `<div class="card stack"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div><h2>הסיכום מוכן</h2><div class="help" style="margin:0">סיכום השיעור ותיקיית השיעור עם התמלול מוכנים (בלשונית "האזנה והורדה"). לא הופק פודקאסט.</div></div>
+        <div class="row"><a class="btn primary" href="/api/projects/${enc(p.id)}/summary?format=html&t=${enc(TOKEN)}" target="_blank" rel="noopener">פתח את הסיכום</a>
+          <button class="btn" data-next="podcast">הפק גם פודקאסט</button></div></div></div>`;
+  }
+  return `<div class="card stack next-choice"><div><h2>התמלול והניתוח מוכנים. מה להכין?</h2>
+      <div class="help" style="margin:0">אפשר להתחיל בסיכום ולהוסיף פודקאסט אחר כך, בכל שלב.</div></div>
+    <div class="choices">
+      <button class="choice" data-next="summary"><b>סיכום שיעור בלבד</b>
+        <span>מושגי מפתח, עובדות, טעויות נפוצות ושאלות לבדיקה עצמית, ב-HTML, PDF ו-Word, ותיקייה עם התמלול. מוכן תוך שניות, בלי עלות קולות.</span></button>
+      <button class="choice" data-next="podcast"><b>סיכום + פודקאסט</b>
+        <span>כותב את התסריט ומפיק פודקאסט בקולות, עד הסוף. רוצה לשנות קודם את התוכנית? ערוך אותה למטה ואז בחר כאן.</span></button>
+    </div></div>`;
+}
+
+function bindNextChoice(p) {
+  document.querySelectorAll("[data-next]").forEach((b) => {
+    b.onclick = async () => {
+      document.querySelectorAll("[data-next]").forEach((x) => { x.disabled = true; });
+      try {
+        if (b.dataset.next === "summary") {
+          await api(`/projects/${enc(p.id)}/summary-only`, { method: "POST" });
+          toast("הסיכום מוכן");
+          location.hash = `#/p/${enc(p.id)}/listen`;
+          await viewProject(p.id, "listen");
+        } else {
+          await api(`/projects/${enc(p.id)}/jobs/write`, { method: "POST", body: { then: ["audio"] } });
+          toast("כותב את התסריט; הפודקאסט יופק מיד אחריו");
+          await viewProject(p.id, stickyTab());
+        }
+      } catch (err) {
+        document.querySelectorAll("[data-next]").forEach((x) => { x.disabled = false; });
+        toast(err.message, true);
+      }
+    };
+  });
 }
 
 async function pollProject(id) {
@@ -840,7 +925,7 @@ async function renderListen(p, el) {
       ${has("audio") && !has("video") ? `<div class="card row" style="justify-content:space-between"><div><b>וידאו</b><div class="help">הפודקאסט על רקע תמונות שאתה בוחר, עם הלוגו והגופנים שלך.</div></div>
           <a class="btn" href="#/p/${enc(p.id)}/video">לבניית הווידאו</a></div>` : ""}
       ${has("audio") || has("summary_html") ? summaryCard(p) : ""}
-      ${has("audio") ? `<div id="delivery-card"></div>` : ""}
+      ${has("audio") || has("summary_html") ? `<div id="delivery-card"></div>` : ""}
       <div class="card stack"><h2>הורדות</h2>
         <div class="files">${downloads}${script ? `<a class="btn" href="/api/projects/${enc(p.id)}/script.txt?t=${enc(TOKEN)}">תסריט (טקסט)</a>` : ""}</div>
       </div>

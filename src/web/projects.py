@@ -60,7 +60,10 @@ class ProjectStore:
     # ------------------------------------------------------------------ paths
 
     def run_paths(self, project: Project) -> RunPaths:
-        return RunPaths(self.root, project.date, project.title)
+        # The folder comes from the project's id (fixed at creation), never from its name: renaming a project
+        # must not move its work to a new, empty folder. The id is "<date>_<slug of the first name>".
+        topic = project.id[len(project.date) + 1:] if project.id.startswith(f"{project.date}_") else project.title
+        return RunPaths(self.root, project.date, topic)
 
     def folder(self, project: Project) -> Path:
         return self.root / project.id

@@ -19,6 +19,7 @@ import base64
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
@@ -31,6 +32,9 @@ SPEAKERS = ("Roee", "Noa")
 CHAPTER_PAUSE_MS = 450
 
 ELEVENLABS_DIALOGUE_URL = "https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps"
+# One part (up to ~16 lines) renders in under a minute: a part that takes 4 is a dropped connection, not a slow one
+ELEVENLABS_TIMEOUT = (15, 240)
+ELEVENLABS_ATTEMPTS = 3
 ELEVENLABS_VOICES_URL = "https://api.elevenlabs.io/v1/voices"
 ELEVENLABS_LIBRARY_URL = "https://api.elevenlabs.io/v1/shared-voices"
 ELEVENLABS_ADD_VOICE_URL = "https://api.elevenlabs.io/v1/voices/add/{owner}/{voice}"
@@ -133,13 +137,27 @@ class ElevenLabsDialogue:
             delivery = clean_delivery(turn.get("delivery"))
             text = f"[{delivery}] {turn['text']}" if delivery else turn["text"]
             inputs.append({"text": text, "voice_id": self.voices[turn["speaker"]]})
-        response = self.http.post(
-            ELEVENLABS_DIALOGUE_URL,
-            params={"output_format": "mp3_44100_128"},
-            headers={"xi-api-key": self.api_key, "Content-Type": "application/json"},
-            json={"inputs": inputs, "model_id": self.model, "language_code": self.language},
-            timeout=600,
-        )
+        response = None
+        for attempt in range(1, ELEVENLABS_ATTEMPTS + 1):
+            try:
+                response = self.http.post(
+                    ELEVENLABS_DIALOGUE_URL,
+                    params={"output_format": "mp3_44100_128"},
+                    headers={"xi-api-key": self.api_key, "Content-Type": "application/json"},
+                    json={"inputs": inputs, "model_id": self.model, "language_code": self.language},
+                    timeout=ELEVENLABS_TIMEOUT,
+                )
+            except (requests.Timeout, requests.ConnectionError):
+                # A dropped connection (often after the computer slept): try this part again, then give up clearly
+                if attempt == ELEVENLABS_ATTEMPTS:
+                    raise DialogueTTSError("ElevenLabs לא ענה כמה פעמים ברציפות (בעיית רשת, או שהמחשב נכנס לשינה). "
+                                           "הפעל שוב: חלקים שכבר הוקלטו נשמרו ולא יחויבו שוב.")
+                time.sleep(5 * attempt)
+                continue
+            if response.status_code in (429, 500, 502, 503, 504) and attempt < ELEVENLABS_ATTEMPTS:
+                time.sleep(5 * attempt)
+                continue
+            break
         if response.status_code != 200:
             raise DialogueTTSError(_elevenlabs_error(response))
         data = response.json()

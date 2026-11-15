@@ -20,7 +20,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from ..audio.dialogue_tts import DIALOGUE_PROVIDERS, DialogueTTSError, build_dialogue_synth, render_dialogue
 from ..engine import ScriptEngine
@@ -112,6 +112,7 @@ class JobRunner:
         self._image_maker_factory = image_maker_factory
         self._video_renderer = video_renderer
         self._params: Dict[str, Dict[str, Any]] = {}
+        self._then: Dict[str, List[str]] = {}  # jobs to run next on a project, each after the one before succeeds
         self._transcriber_factory = transcriber_factory or (
             lambda log, quality="balanced": HebrewTranscriber(model=model_for_language("he", quality), quality=quality, log=log))
         self._queue: "queue.Queue[tuple]" = queue.Queue()
@@ -123,8 +124,10 @@ class JobRunner:
     def busy(self) -> bool:
         return self._busy.is_set() or not self._queue.empty()
 
-    def submit(self, project_id: str, kind: str, force: bool = False, params: Optional[Dict[str, Any]] = None) -> Project:
-        if kind not in JOB_KINDS:
+    def submit(self, project_id: str, kind: str, force: bool = False, params: Optional[Dict[str, Any]] = None,
+               then: Sequence[str] = ()) -> Project:
+        """Queue a job; `then` lists jobs that follow it automatically, each only if the one before succeeded."""
+        if kind not in JOB_KINDS or any(k not in JOB_KINDS for k in then):
             raise JobError(f"Unknown job: {kind}")
         project = self.store.get(project_id)
         if project is None:
@@ -132,6 +135,7 @@ class JobRunner:
         if project.running:
             raise JobError("כבר רץ תהליך על הפרויקט הזה")
         self._params[project_id] = dict(params or {})
+        self._then[project_id] = list(then)
         project = self.store.update(project_id, running=kind, stage="ממתין בתור", progress=None, error="", notice="")
         self._queue.put((project_id, kind, force))
         return project
@@ -149,17 +153,27 @@ class JobRunner:
         while True:
             project_id, kind, force = self._queue.get()
             self._busy.set()
+            succeeded = False
             try:
                 with keep_awake():  # a 40-minute transcription must not be cut off by sleep
                     getattr(self, f"_run_{kind}")(project_id, force)
+                succeeded = True
             except Exception as exc:
                 message = friendly_error(exc)
                 self.logger.exception("Job %s failed for %s", kind, project_id)
                 self.store.append_log(project_id, f"שגיאה: {message}")
                 self.store.update(project_id, error=message)
             finally:
+                follow = self._then.pop(project_id, [])
+                project = self.store.get(project_id)
                 try:
-                    self.store.update(project_id, running=None, stage="", progress=None)
+                    if follow and succeeded and project is not None and not project.error and not project.notice:
+                        # straight on to the next job: the project never shows as idle in between
+                        self._then[project_id] = follow[1:]
+                        self.store.update(project_id, running=follow[0], stage="ממתין בתור", progress=None)
+                        self._queue.put((project_id, follow[0], False))
+                    else:
+                        self.store.update(project_id, running=None, stage="", progress=None)
                 except KeyError:
                     pass  # deleted while running
                 self._busy.clear()
@@ -237,6 +251,26 @@ class JobRunner:
             self._record_spend(project_id, costs, "ניתוח ותוכנית")
         self.store.append_log(project_id, f"עלות עד כאן: ${costs.openai_cost:.3f}")
         self.store.update(project_id, status="plan_ready")
+        goal = project.options.get("goal")
+        if goal == "summary":  # chosen when the project was made: the summary and its folder now, no podcast
+            self.make_summary(project_id)
+        elif goal == "podcast" and not self._then.get(project_id):  # straight on to the script and the voices
+            self._then[project_id] = ["write", "audio"]
+
+    def make_summary(self, project_id: str) -> bool:
+        """Summary only: the lesson summary (HTML, Word) and the lesson's folder with the transcript, uploaded to
+        Drive when automatic upload is on. No script and no voices, so no voice credits are spent."""
+        project = self.store.get(project_id)
+        if project is None or not (self.store.engine_dir(project) / "02_profile.json").exists():
+            raise JobError("הסיכום יהיה מוכן אחרי ניתוח השיעור.")
+        self.store.append_log(project_id, "מכין סיכום בלבד (בלי פודקאסט)")
+        self.deliver(project_id)
+        ready = (self.store.folder(project) / "summary.html").exists()
+        if ready:
+            current = self.store.get(project_id)
+            self.store.update(project_id, options={**current.options, "goal": "summary", "summary_ready": True})
+            self.store.append_log(project_id, "הסיכום מוכן.")
+        return ready
 
     def _download_link(self, project: Project, folder: Path) -> Path:
         """The lecture's audio from a link, with the same downloader as Tools: the saved cookies of the site are
@@ -261,6 +295,12 @@ class JobRunner:
                 continue
             media = [f for f in files if f.suffix.lower() not in (".vtt", ".srt", ".json", ".jpg", ".png", ".webp")]
             if media:
+                if not project.options.get("title_given"):
+                    # the video's own name instead of the placeholder "הרצאה מקישור" (yt-dlp writes / as ⧸)
+                    title = " ".join(media[0].stem.replace("⧸", "/").split())[:120]
+                    if title:
+                        self.store.update(project.id, title=title)
+                        self.store.append_log(project.id, f"שם הפרויקט נקבע לפי הסרטון: {title}")
                 return media[0]
         raise JobError(last_error)
 

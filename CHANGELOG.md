@@ -2,6 +2,10 @@
 
 Every release passes the release gate first (`python -m scripts.gate`); the version lives in `src/version.py`.
 
+## [3.6.0] - 2026-11-15
+
+- Projects can be renamed (the folder stays; a link project is named after its video). After the transcript, one clear choice: summary only (no voice cost) or summary and podcast in one go, also choosable when creating. Sleep: the Mac is kept awake during jobs (caffeinate), Gemini calls time out after 5 minutes and retry, ElevenLabs parts retry after a dropped connection, and the work log says when the computer slept.
+
 ## [3.5.2] - 2026-11-12
 
 - Release gate: a live check that real links still download the way the app downloads them (saved cookies, retry from the embedding site), without downloading.

@@ -402,3 +402,5 @@ dialog.modal h2 { margin: 0; }
 .app-version { font-size: 11px; font-weight: 500; color: var(--faint); margin-inline-start: 2px; align-self: flex-end; }
 .concept-card.imp3 { border-inline-start: 4px solid var(--accent); }
 .concept-card h2 { font-size: 17px; }
+.title-row { gap: 8px; align-items: center; flex-wrap: wrap; } .title-row h1 { margin: 0; }
+.next-choice .choice b { font-size: 15px; }

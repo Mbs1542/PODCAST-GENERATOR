@@ -208,6 +208,7 @@ def _gemini_transient(exc: BaseException) -> bool:
 
 # Cheap mechanical tasks do not need the model's deeper thinking; it only costs time.
 # Analysis, planning and writing keep the model's default.
+GEMINI_TIMEOUT_MS = 300_000
 _GEMINI_LOW_THINKING_TASKS = {"clean", "verify", "eval_outline", "eval_part", "gate_review"}
 
 
@@ -224,7 +225,11 @@ class GeminiChatClient(LLMClient):
         if self.client is None:
             from google import genai
 
-            self.client = genai.Client(api_key=self.api_key)
+            from google.genai import types
+
+            # A call that has not answered in 5 minutes is abandoned and retried (see _complete). Without a limit,
+            # a connection dropped while the computer slept left the job waiting forever (it once waited 9 hours).
+            self.client = genai.Client(api_key=self.api_key, http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
 
     @retry(
         stop=stop_after_attempt(5),

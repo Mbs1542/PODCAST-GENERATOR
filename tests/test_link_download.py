@@ -55,9 +55,10 @@ def test_project_link_uses_saved_cookies_and_moves_on_when_one_site_fails(tmp_pa
         return [request.folder / "lecture.he.vtt", out]
 
     monkeypatch.setattr(downloader, "download", fake_download)
-    project = SimpleNamespace(id="p1", source_name="https://player.vimeo.com/video/1242150951?title=0")
+    project = SimpleNamespace(id="p1", source_name="https://player.vimeo.com/video/1242150951?title=0", options={})
     media = JobRunner._download_link(runner, project, tmp_path / "src")
     assert media.name == "lecture.mp3" and tried == ["a_other", "b_college"]
+    assert {"title": "lecture"} in updates  # no name was given: the video's own name replaces "הרצאה מקישור"
     assert any("b_college" in line for line in log) and {"stage": "מוריד את ההקלטה", "progress": 0.5} in updates
 
     tried.clear()

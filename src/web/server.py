@@ -113,6 +113,25 @@ class AppState:
         self.access_key: str = ""
         self.sessions: set = set()
         self.failed_logins: Dict[str, list] = {}
+        from ..utils.sleep_watch import watch_sleep
+
+        watch_sleep(self._note_wake)
+
+    def _note_wake(self, slept: float) -> None:
+        """Tell every running job's log that the computer slept: the time it seemed stuck was the sleep."""
+        minutes = max(1, round(slept / 60))
+        span = f"{minutes} דקות" if minutes < 120 else f"{minutes / 60:.1f} שעות"
+        line = (f"המחשב היה במצב שינה כ-{span}. העבודה הושהתה וממשיכה עכשיו; "
+                "פעולה ברשת שנקטעה בשינה תנוסה שוב אוטומטית.")
+        for project in self.store.list():
+            if project.running:
+                self.store.append_log(project.id, line)
+        for item in self.media_store.list():
+            if item.status in ("queued", "running"):
+                self.media_store.append_log(item.id, line)
+        for exam in self.exam_store.list():
+            if exam.status in ("queued", "running"):
+                self.exam_store.append_log(exam.id, line)
 
 
 def _project_view(state: AppState, project: Project, full: bool = False) -> Dict[str, Any]:
@@ -613,6 +632,8 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
             # Hebrew unless English is explicitly chosen; the lecture's own language does not decide this
             "language": "en" if params.get("language") == "en" else "he",
             "focus": " ".join(str(params.get("focus") or "").split())[:500],
+            # what to make after the transcript: decide then (ask), the summary only, or summary and podcast
+            "goal": params.get("goal") if params.get("goal") in ("ask", "summary", "podcast") else "ask",
         }
 
     register_media_routes(app, state, _options)
@@ -704,6 +725,20 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
             raise HTTPException(409, "לא הצלחתי לבנות את תיקיית הפרק. הפרטים ביומן הפרויקט.")
         return _project_view(state, state.store.get(project.id))
 
+    @app.post("/api/projects/{project_id}/summary-only")
+    async def project_summary_only(project_id: str) -> Dict[str, Any]:
+        """The choice after the transcript: only the lesson summary and its folder, no podcast."""
+        project = _get(project_id)
+        if project.running:
+            raise HTTPException(409, "אפשר אחרי שהתהליך הנוכחי מסתיים")
+        try:
+            ready = await run_in_threadpool(state.runner.make_summary, project.id)
+        except JobError as exc:
+            raise HTTPException(409, str(exc))
+        if not ready:
+            raise HTTPException(409, "לא הצלחתי להכין את הסיכום. הפרטים ביומן הפרויקט.")
+        return _project_view(state, state.store.get(project.id), full=True)
+
     @app.post("/api/projects/{project_id}/reveal")
     def project_reveal(project_id: str, request: Request) -> Dict[str, Any]:
         _require_local(request)
@@ -766,6 +801,17 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
     def get_project(project_id: str) -> Dict[str, Any]:
         return _project_view(state, _get(project_id), full=True)
 
+    @app.patch("/api/projects/{project_id}")
+    async def rename_project(project_id: str, request: Request) -> Dict[str, Any]:
+        """Rename a project. Only the name changes: its folder, files and work stay where they are."""
+        body = await request.json()
+        title = " ".join(str(body.get("title") or "").split())[:MAX_TITLE]
+        if not title:
+            raise HTTPException(400, "שם הפרויקט לא יכול להיות ריק")
+        project = _get(project_id)
+        options = {**project.options, "title_given": True}
+        return _project_view(state, state.store.update(project.id, title=title, options=options), full=True)
+
     @app.delete("/api/projects/{project_id}")
     def delete_project(project_id: str) -> Dict[str, Any]:
         if not state.store.delete(_get(project_id).id):
@@ -776,8 +822,9 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
     async def run_job(project_id: str, kind: str, request: Request) -> Dict[str, Any]:
         body = await request.json() if request.headers.get("content-length", "0") != "0" else {}
         params = {k: body[k] for k in ("count", "style") if k in body}
+        then = [k for k in (body.get("then") or []) if isinstance(k, str)][:3]
         try:
-            project = state.runner.submit(_get(project_id).id, kind, force=bool(body.get("force")), params=params)
+            project = state.runner.submit(_get(project_id).id, kind, force=bool(body.get("force")), params=params, then=then)
         except JobError as exc:
             raise HTTPException(409, str(exc))
         return _project_view(state, project)
