@@ -2,6 +2,17 @@
 
 Every release passes the release gate first (`python -m scripts.gate`); the version lives in `src/version.py`.
 
+## [3.8.0] - 2026-12-07
+
+- Downloads can go to Jellyfin instead of staying in the studio: "Destination" on the download form
+  (an episode of a series, existing or new, with season and episode; or a movie). The studio names each
+  video for the home media pipeline and drops it in that pipeline's incoming folder; the pipeline moves it
+  into the library and rescans Jellyfin. The next free episode number is read from the library. Configured
+  with `MBS_JELLYFIN_INCOMING` (and `MBS_JELLYFIN_TV` for series names); without them the choice is hidden.
+  New: `GET /api/media/jellyfin`, `GET /api/media/jellyfin/next`.
+- A Chrome extension (`extensions/chrome-jellyfin`): sends the page, or a video stream the page loaded
+  (HLS, DASH, MP4), to the studio with a Jellyfin destination, from its button or the right-click menu.
+
 ## [3.7.1] - 2026-11-13
 
 - Phone app: themes (auto, dark, black, light) and six accents, a color per podcast, an equalizer while playing; iOS 26 home-screen bottom gap fixed

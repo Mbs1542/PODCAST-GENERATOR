@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 
 from ..media import QUALITIES, DownloadError
 from ..media.downloader import impersonation_available
+from ..media.jellyfin import JellyfinDrop, JellyfinError, clean_name, parse_target
 from ..transcribe import TRANSCRIBE_LANGUAGES, TRANSCRIBE_QUALITIES, normalize_quality
 from .chain import ChainError, combine_transcripts, pick_folder, recommend_length, resolve_save_folder, reveal, transcript_stats
 from .media import MediaItem, MediaStore, is_transcribable, parse_urls, validate_download_options
@@ -36,6 +37,7 @@ def _view(item: MediaItem, store: MediaStore, full: bool = False) -> Dict[str, A
 
 def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[Dict[str, Any]], Dict[str, Any]]) -> None:
     store, runner = state.media_store, state.media_runner
+    jellyfin = getattr(runner, "jellyfin", None) or JellyfinDrop(None)
 
     def _item(item_id: str) -> MediaItem:
         item = store.get(item_id)
@@ -81,6 +83,7 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
             "transcribe_qualities": [[k, v["label"], v["note"]] for k, v in TRANSCRIBE_QUALITIES.items()],
             "default_quality": _default_quality(),
             "parallel": runner.limit(),
+            "jellyfin": jellyfin.enabled,
         }
 
     # Fixed paths before /api/media/{item_id}, which would otherwise catch them
@@ -100,6 +103,18 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
             return {"folder": str(resolve_save_folder(chosen))}
         except ChainError as exc:
             raise HTTPException(400, str(exc))
+
+    @app.get("/api/media/jellyfin")
+    def media_jellyfin() -> Dict[str, Any]:
+        """For the download form and the browser extension: is the Jellyfin destination on, and its series."""
+        return {"enabled": jellyfin.enabled, "series": jellyfin.series() if jellyfin.enabled else []}
+
+    @app.get("/api/media/jellyfin/next")
+    def media_jellyfin_next(series: str = "", season: int = 1) -> Dict[str, Any]:
+        name = clean_name(series)
+        if not name or not jellyfin.enabled:
+            return {"next": 1}
+        return {"next": jellyfin.next_episode(name, max(0, min(season, 300)))}
 
     @app.get("/api/media/estimate")
     def media_estimate(items: str = "") -> Dict[str, Any]:
@@ -130,7 +145,17 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
         options["transcribe_quality"] = _quality(body.get("transcribe_quality"))
         if options["cookies"] and store.cookie_path(options["cookies"]) is None:
             raise HTTPException(400, "קובץ העוגיות שנבחר לא נמצא")
-        if str(body.get("folder") or "").strip():
+        if options["destination"] == "jellyfin":
+            if not jellyfin.enabled:
+                raise HTTPException(400, "היעד גֶ'לִיפִין לא מוגדר בשרת הזה")
+            if options["quality"] == "audio":
+                raise HTTPException(400, "לגֶ'לִיפִין שולחים וידאו: בחר איכות וידאו, לא 'שמע בלבד'")
+            try:
+                options["jellyfin"] = asdict(parse_target(body))
+            except JellyfinError as exc:
+                raise HTTPException(400, str(exc))
+            options["transcribe"] = False  # the file leaves the studio; nothing is left to transcribe
+        elif str(body.get("folder") or "").strip():
             _require_local(request)
             try:
                 options["folder"] = str(resolve_save_folder(str(body["folder"])))

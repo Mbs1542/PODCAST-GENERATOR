@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>שליחה לג'ליפין</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="icons/icon-32.png" alt=""><b>שליחה לג'ליפין</b><span id="state" class="muted"></span></header>
+
+  <section id="login" hidden>
+    <p>צריך להתחבר לאולפן (Cloudflare Access) בדפדפן הזה.</p>
+    <button id="open-studio" class="primary">פתח את האולפן להתחברות</button>
+    <p class="muted small">אחרי ההתחברות סגור את הלשונית ולחץ שוב על התוסף.</p>
+  </section>
+
+  <section id="form" hidden>
+    <fieldset>
+      <legend>מה לשלוח</legend>
+      <div id="sources"></div>
+      <p class="muted small" id="streams-help"></p>
+    </fieldset>
+
+    <div class="row">
+      <label><input type="radio" name="kind" value="episode" checked> פרק בסדרה</label>
+      <label><input type="radio" name="kind" value="movie"> סרט</label>
+    </div>
+
+    <div id="episode">
+      <label class="field">סדרה<input id="series" list="series-list" maxlength="80" autocomplete="off" placeholder="קיימת או חדשה"></label>
+      <datalist id="series-list"></datalist>
+      <div class="row">
+        <label class="field">עונה<input id="season" type="number" min="0" max="300" value="1"></label>
+        <label class="field">פרק<input id="episode-no" type="number" min="1" max="9999" placeholder="הבא בתור"></label>
+      </div>
+    </div>
+    <div id="movie" hidden>
+      <label class="field">שם הסרט<input id="title" maxlength="80" placeholder="ריק: השם של הסרטון"></label>
+      <label class="field">שנה<input id="year" type="number" min="1900" max="2100" placeholder="לא חובה"></label>
+    </div>
+
+    <div class="row">
+      <label class="field">איכות<select id="quality">
+        <option value="best">הכי טובה</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
+      <label class="field">עוגיות<select id="cookies"><option value="">בלי</option></select></label>
+    </div>
+    <label class="check"><input type="checkbox" id="playlist"> כל הפלייליסט (כל סרטון פרק, לפי הסדר)</label>
+
+    <button id="send" class="primary">שלח לג'ליפין</button>
+    <p id="result" class="small" role="status"></p>
+  </section>
+
+  <details id="settings">
+    <summary class="small muted">הגדרות</summary>
+    <label class="field">כתובת האולפן<input id="server" dir="ltr" placeholder="https://studio.mbs-home.org"></label>
+    <button id="save-server">שמור</button>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>

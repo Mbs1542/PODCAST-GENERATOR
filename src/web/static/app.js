@@ -1682,7 +1682,22 @@ async function viewTools(tab) {
           <label class="field"><span>עוגיות התחברות (לאתרי קורסים)</span><select id="d-cookies"><option value="">בלי</option>${data.cookies
             .map((c) => `<option value="${esc(c.id)}">${esc(c.id)}${c.expired ? " (פג תוקף)" : ""}</option>`).join("")}</select></label>
         </div>
-        ${data.local ? `<div class="field"><span>איפה לשמור</span>
+        ${data.jellyfin ? `<div class="field"><span>יעד</span>
+          <select id="d-dest"><option value="studio">האולפן (הורדה רגילה)</option>
+            <option value="episode">גֶ'לִיפִין: פרק בסדרה</option><option value="movie">גֶ'לִיפִין: סרט</option></select></div>
+          <div class="form-group" id="d-jf-episode" hidden>
+            <label class="field"><span>סדרה</span><input type="text" id="d-jf-series" list="d-jf-series-list" maxlength="80" autocomplete="off" placeholder="שם הסדרה, קיימת או חדשה"></label>
+            <datalist id="d-jf-series-list"></datalist>
+            <label class="field"><span>עונה</span><input type="number" id="d-jf-season" min="0" max="300" value="1"></label>
+            <label class="field"><span>פרק</span><input type="number" id="d-jf-episode-no" min="1" max="9999" placeholder="הבא בתור"></label>
+          </div>
+          <div class="form-group" id="d-jf-movie" hidden>
+            <label class="field"><span>שם הסרט</span><input type="text" id="d-jf-title" maxlength="80" placeholder="ריק: השם של הסרטון"></label>
+            <label class="field"><span>שנה</span><input type="number" id="d-jf-year" min="1900" max="2100" placeholder="לא חובה"></label>
+          </div>
+          <p class="help" id="d-jf-help" hidden style="margin:0">הקובץ לא נשאר באולפן: הוא עובר לספרייה של גֶ'לִיפִין ומופיע שם תוך דקה-שתיים.
+            בפלייליסט כל סרטון הוא פרק, לפי הסדר.</p>` : ""}
+        ${data.local ? `<div class="field" id="d-folder-box"><span>איפה לשמור</span>
           <div class="folder-row"><input type="text" id="d-folder" class="ltr" placeholder="בתוך האפליקציה (ברירת מחדל)" spellcheck="false" autocomplete="off">
             <button class="btn" id="d-folder-pick" type="button">בחר תיקייה…</button>
             <button class="btn ghost" id="d-folder-clear" type="button">ברירת מחדל</button></div>
@@ -1829,10 +1844,54 @@ async function viewTools(tab) {
       };
       document.getElementById("d-folder-clear").onclick = () => { folderInput.value = ""; remember(); };
     }
+    // Jellyfin: a series episode or a movie, handed to the home media pipeline
+    const dest = document.getElementById("d-dest");
+    const jfBody = () => {
+      if (!dest || dest.value === "studio") return {};
+      const v = (id) => document.getElementById(id).value.trim();
+      return dest.value === "episode"
+        ? { destination: "jellyfin", jf_kind: "episode", jf_series: v("d-jf-series"), jf_season: v("d-jf-season"), jf_episode: v("d-jf-episode-no") }
+        : { destination: "jellyfin", jf_kind: "movie", jf_title: v("d-jf-title"), jf_year: v("d-jf-year") };
+    };
+    if (dest) {
+      let series = [];
+      const nextHint = async () => {
+        const name = document.getElementById("d-jf-series").value.trim();
+        const input = document.getElementById("d-jf-episode-no");
+        if (!name) { input.placeholder = "הבא בתור"; return; }
+        try {
+          const { next } = await api(`/media/jellyfin/next?series=${enc(name)}&season=${enc(document.getElementById("d-jf-season").value || 1)}`);
+          input.placeholder = `הבא בתור: ${next}`;
+        } catch (_) { input.placeholder = "הבא בתור"; }
+      };
+      const show = () => {
+        const kind = dest.value;
+        document.getElementById("d-jf-episode").hidden = kind !== "episode";
+        document.getElementById("d-jf-movie").hidden = kind !== "movie";
+        document.getElementById("d-jf-help").hidden = kind === "studio";
+        const box = document.getElementById("d-folder-box");
+        if (box) box.hidden = kind !== "studio";
+        document.getElementById("d-transcribe").closest("label").hidden = kind !== "studio";
+        try { localStorage.setItem("mbs-download-dest", kind); } catch (_) { /* storage blocked */ }
+      };
+      try { const last = localStorage.getItem("mbs-download-dest"); if (last) dest.value = last; } catch (_) { /* storage blocked */ }
+      dest.addEventListener("change", show);
+      show();
+      api("/media/jellyfin").then((jf) => {
+        series = jf.series || [];
+        document.getElementById("d-jf-series-list").innerHTML = series.map((x) => `<option value="${esc(x.name)}">`).join("");
+      }).catch(() => {});
+      document.getElementById("d-jf-series").addEventListener("change", (e) => {
+        const known = series.find((x) => x.name === e.target.value.trim());
+        if (known) document.getElementById("d-jf-season").value = known.season;
+        nextHint();
+      });
+      document.getElementById("d-jf-season").addEventListener("change", nextHint);
+    }
     document.getElementById("d-start").onclick = (e) => act(async () => {
       e.target.disabled = true;
       try {
-        await api("/media/download", { method: "POST", body: {
+        await api("/media/download", { method: "POST", body: { ...jfBody(),
           folder: folderInput ? folderInput.value.trim() : "",
           urls: document.getElementById("d-urls").value, quality: document.getElementById("d-quality").value,
           cookies: document.getElementById("d-cookies").value, playlist: document.getElementById("d-playlist").checked,

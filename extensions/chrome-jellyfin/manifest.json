@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "M.B.S Studio: שליחה לג'ליפין",
+  "short_name": "לג'ליפין",
+  "version": "1.0.0",
+  "description": "לוכד את כתובת הסרטון בדף ושולח אותו להורדה באולפן הבית, ישר לספרייה של ג'ליפין.",
+  "default_locale": "he",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-192.png" },
+  "action": { "default_popup": "popup.html", "default_title": "שלח לג'ליפין" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["activeTab", "contextMenus", "storage", "webRequest", "tabs"],
+  "host_permissions": ["<all_urls>"]
+}
