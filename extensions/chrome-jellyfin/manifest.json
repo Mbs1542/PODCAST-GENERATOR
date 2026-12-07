@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "M.B.S Studio: שליחה לג'ליפין",
   "short_name": "לג'ליפין",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "מוצא את הסרטונים בדף (הדף, נגנים מוטמעים, זרמים) ושולח את הנבחר לבוט המדיה בטלגרם, שמוריד אותו לג'ליפין.",
   "default_locale": "he",
   "icons": {

@@ -2,6 +2,16 @@
 
 Every release passes the release gate first (`python -m scripts.gate`); the version lives in `src/version.py`.
 
+## [3.9.1] - 2026-12-07
+
+- Fix: in-browser downloads had no sound. HLS usually carries audio as a separate rendition, and the
+  downloader fetched only the video segments (which hold no audio). The extension now downloads the
+  audio track too and uploads it as a second stream; the studio muxes video + audio into the mp4
+  (`/api/media/stream/{start,chunk}` take an `audio_container` / `track`). Chrome extension 1.5.0.
+- Fix: downloads preferred AV1 ("best"), which many TVs and cast devices cannot decode — playback
+  froze minutes in. yt-dlp now ranks H.264 above resolution (`format_sort`), falling back to AV1/VP9
+  only when a source offers no H.264. Covers the direct download and the Telegram userbot.
+
 ## [3.9.0] - 2026-12-07
 
 - Add: download inside your own browser, for videos a site locks to its player. The studio could not

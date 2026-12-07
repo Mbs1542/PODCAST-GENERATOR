@@ -71,16 +71,34 @@ async function resolveStream(url) {
   if (text.includes("#EXT-X-STREAM-INF")) {
     const lines = text.split(/\r?\n/);
     const variants = [];
+    const audios = []; // separate audio renditions (EXT-X-MEDIA:TYPE=AUDIO), each a media playlist of its own
     for (let i = 0; i < lines.length; i++) {
-      if (!lines[i].startsWith("#EXT-X-STREAM-INF")) continue;
-      const height = +((lines[i].match(/RESOLUTION=\d+x(\d+)/) || [])[1] || 0);
-      const bw = +((lines[i].match(/BANDWIDTH=(\d+)/) || [])[1] || 0);
-      const uri = (lines.slice(i + 1).find((l) => l.trim() && !l.startsWith("#")) || "").trim();
-      if (uri) variants.push({ height, bw, url: new URL(uri, url).href });
+      const line = lines[i];
+      if (line.startsWith("#EXT-X-MEDIA:") && /TYPE=AUDIO/.test(line)) {
+        const uri = (line.match(/URI="([^"]+)"/) || [])[1];
+        if (uri) audios.push({
+          group: (line.match(/GROUP-ID="([^"]+)"/) || [])[1] || "",
+          def: /DEFAULT=YES/.test(line),
+          url: new URL(uri, url).href,
+        });
+      } else if (line.startsWith("#EXT-X-STREAM-INF")) {
+        const height = +((line.match(/RESOLUTION=\d+x(\d+)/) || [])[1] || 0);
+        const bw = +((line.match(/BANDWIDTH=(\d+)/) || [])[1] || 0);
+        const group = (line.match(/AUDIO="([^"]+)"/) || [])[1] || "";
+        const uri = (lines.slice(i + 1).find((l) => l.trim() && !l.startsWith("#")) || "").trim();
+        if (uri) variants.push({ height, bw, group, url: new URL(uri, url).href });
+      }
     }
     if (!variants.length) throw new Error("לא נמצאה איכות בזרם");
     variants.sort((a, b) => b.height - a.height || b.bw - a.bw);
-    return parseMedia(await fetchText(variants[0].url), variants[0].url);
+    const pick = variants[0];
+    const video = parseMedia(await fetchText(pick.url), pick.url);
+    // On Dailymotion (and most HLS) the audio is a separate rendition; the chosen variant's segments
+    // carry no sound. Grab the audio track for this variant's group so the server can mux it back in.
+    const inGroup = audios.filter((a) => !pick.group || a.group === pick.group);
+    const chosen = inGroup.find((a) => a.def) || inGroup[0] || null;
+    if (chosen) video.audio = parseMedia(await fetchText(chosen.url), chosen.url);
+    return video;
   }
   return parseMedia(text, url);
 }
@@ -181,26 +199,29 @@ async function run() {
   let start;
   try {
     start = await api("/media/stream/start", { method: "POST", json: {
-      ...jellyfinFields(), container: stream.container, source: job.page || job.url, name: job.page || job.url,
+      ...jellyfinFields(), container: stream.container,
+      audio_container: stream.audio ? stream.audio.container : undefined,
+      source: job.page || job.url, name: job.page || job.url,
     } });
   } catch (err) {
     $("progress").hidden = true; $("form").hidden = false;
     return say("result", err.message === "login" ? "התחבר לאולפן ורענן" : err.message, "bad");
   }
 
-  let buf = [];
-  let bufLen = 0;
-  const flush = async () => {
-    if (!bufLen) return;
-    const blob = new Blob(buf);
-    buf = []; bufLen = 0;
-    await api(`/media/stream/chunk?id=${start.id}`, { method: "POST", body: blob });
-  };
-  const push = (bytes) => { buf.push(bytes); bufLen += bytes.byteLength; };
-
-  try {
-    if (stream.kind === "file") {
-      const res = await fetch(stream.url, { credentials: "include", cache: "no-store" });
+  // Send one track (video or audio) to the studio: a plain file streamed through, or an HLS track's
+  // init + segments (decrypted if the playlist is clear-key AES-128). onProgress maps 0..1 to the bar.
+  const pump = async (track, src, onProgress) => {
+    let buf = [];
+    let bufLen = 0;
+    const flush = async () => {
+      if (!bufLen) return;
+      const blob = new Blob(buf);
+      buf = []; bufLen = 0;
+      await api(`/media/stream/chunk?id=${start.id}&track=${track}`, { method: "POST", body: blob });
+    };
+    const push = (bytes) => { buf.push(bytes); bufLen += bytes.byteLength; };
+    if (src.kind === "file") {
+      const res = await fetch(src.url, { credentials: "include", cache: "no-store" });
       if (!res.ok) throw new Error(`הזרם סירב (${res.status})`);
       const total = +(res.headers.get("content-length") || 0);
       const reader = res.body.getReader();
@@ -211,22 +232,32 @@ async function run() {
         if (done) break;
         push(value); got += value.byteLength;
         if (bufLen >= FLUSH) await flush();
-        setBar(total ? got / total : 0, total ? `מוריד… ${(got / 1048576).toFixed(0)}MB מתוך ${(total / 1048576).toFixed(0)}MB` : `מוריד… ${(got / 1048576).toFixed(0)}MB`);
+        onProgress(total ? got / total : 0, total ? `מוריד… ${(got / 1048576).toFixed(0)}MB מתוך ${(total / 1048576).toFixed(0)}MB` : `מוריד… ${(got / 1048576).toFixed(0)}MB`);
       }
     } else {
-      if (stream.init) push(await fetchBytes(stream.init));
-      const n = stream.segments.length;
+      if (src.init) push(await fetchBytes(src.init));
+      const n = src.segments.length;
       for (let i = 0; i < n; i++) {
         if (cancelled) throw new Error("בוטל");
-        const seg = stream.segments[i];
+        const seg = src.segments[i];
         let bytes = await fetchBytes(seg.url, seg.byterange);
         if (seg.key) bytes = await decrypt(bytes, seg);
         push(bytes);
         if (bufLen >= FLUSH) await flush();
-        setBar((i + 1) / n, `מוריד… קטע ${i + 1} מתוך ${n}`);
+        onProgress((i + 1) / n, `${track === "audio" ? "אודיו" : "וידאו"}… קטע ${i + 1} מתוך ${n}`);
       }
     }
     await flush();
+  };
+
+  try {
+    if (stream.audio) {
+      // Two renditions: video takes the bulk of the bar, audio the last tenth.
+      await pump("video", stream, (f, t) => setBar(f * 0.9, t));
+      await pump("audio", stream.audio, (f) => setBar(0.9 + f * 0.1, `מוריד אודיו… ${Math.round(f * 100)}%`));
+    } else {
+      await pump("video", stream, (f, t) => setBar(f, t));
+    }
   } catch (err) {
     try { await api(`/media/stream/abort?id=${start.id}`, { method: "POST" }); } catch (_) { /* best effort */ }
     $("progress").hidden = true;

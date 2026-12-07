@@ -235,6 +235,33 @@ def test_stream_upload_to_jellyfin(client, tmp_path):
     assert item["status"] == "done"
 
 
+def test_stream_upload_muxes_separate_audio(client, tmp_path):
+    """HLS often splits video and audio: the browser sends two tracks and the server muxes them back."""
+    import json as _json
+    import subprocess
+    video = tmp_path / "v.mp4"  # video only, no sound (like an HLS video rendition)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=32x32:r=5",
+                    "-t", "1", "-an", "-pix_fmt", "yuv420p", str(video)], check=True)
+    audio = tmp_path / "a.m4a"  # the separate audio rendition
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                    "-c:a", "aac", str(audio)], check=True)
+
+    start = client.post("/api/media/stream/start", json={
+        "jf_kind": "episode", "jf_series": "אודיוטסט", "jf_season": "1",
+        "container": "mp4", "audio_container": "m4a", "name": "browser"}).json()
+    assert client.post(f"/api/media/stream/chunk?id={start['id']}&track=video", content=video.read_bytes()).status_code == 200
+    assert client.post(f"/api/media/stream/chunk?id={start['id']}&track=audio", content=audio.read_bytes()).status_code == 200
+    fin = client.post(f"/api/media/stream/finish?id={start['id']}", json={}).json()
+
+    placed = client.drop.incoming / fin["name"]
+    assert placed.exists() and placed.stat().st_size > 0
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+                            "-of", "json", str(placed)], capture_output=True, text=True)
+    kinds = {s["codec_type"] for s in _json.loads(probe.stdout)["streams"]}
+    assert kinds == {"video", "audio"}  # the muxed file carries both tracks
+    assert client.get(f"/api/media/{start['item']}").json()["status"] == "done"
+
+
 def test_stream_upload_rejects_empty_and_unknown(client):
     start = client.post("/api/media/stream/start", json={
         "jf_kind": "movie", "jf_title": "סרט", "container": "ts"}).json()
