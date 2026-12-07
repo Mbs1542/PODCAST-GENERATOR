@@ -63,8 +63,9 @@ function findVideosInPage() {
 
 const VIDEO_SITE = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|facebook\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|twitch\.tv|rumble\.com|streamable\.com|kan\.org\.il|mako\.co\.il|reshet\.tv|13tv\.co\.il)$/i;
 const AD_SECONDS = 75;
-// Advert requests say so in the address (Dailymotion's own adverts are Dailymotion videos, VMAP/monetization)
-const AD_URL = /apo=monetization|vmap|\/vast|doubleclick|googleads|imasdk|adserver|\/ads?\//i;  // shorter than this, and not the one playing: most likely an advert
+// Advert requests that say so in the address. Not Dailymotion's "apo=monetization"/VMAP: sites play the film
+// itself in such a monetized player (a 29-minute episode came that way), so only the length tells there.
+const AD_URL = /\/vast|doubleclick|googleads|imasdk|adserver|\/ads?\//i;  // shorter than this, and not the one playing: most likely an advert
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (_) { return ""; } };
 

@@ -20,7 +20,7 @@ The same thing as the iPhone Shortcut "שלח לג'ליפין", for Chrome on a 
    A video that is not the page is sent with its page on a second line (the studio uses it as the Referer).
 - **⭐ your video**: the popup measures every stream (an HLS playlist's segments, a DASH manifest's length)
   and the `<video>` elements in the page and its frames. The one as long as the biggest video playing is
-  starred; short ones (under 75 s) and advert requests (VMAP, `apo=monetization`, VAST, doubleclick) are
+  starred; short ones (under 75 s) and advert requests (VAST, doubleclick, IMA; not Dailymotion's monetized player, which also plays films) are
   folded under "פרסומות וכתובות כפולות", as are other addresses of the same film. A stream served by a
   video site (Dailymotion, an embedded YouTube/Vimeo) is offered as the site's own page, which does not expire.
 - Telegram: the app by default (`tg://`, no tab left behind). "Open in Telegram in the browser" switches to

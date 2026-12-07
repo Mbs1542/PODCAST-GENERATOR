@@ -1,6 +1,6 @@
 # Hebrew video transcriber (ivrit.ai Whisper via faster-whisper)
 faster-whisper>=1.1.0
 huggingface_hub
-yt-dlp
+yt-dlp[curl-cffi]  # curl_cffi: sites that need browser impersonation (Dailymotion)
 # faster-whisper 1.2.x passes av.open(metadata_errors=...), which newer PyAV removed; manim needs av>=15
 av>=15,<18
