@@ -10,6 +10,9 @@ Every release passes the release gate first (`python -m scripts.gate`); the vers
   into the library and rescans Jellyfin. The next free episode number is read from the library. Configured
   with `MBS_JELLYFIN_INCOMING` (and `MBS_JELLYFIN_TV` for series names); without them the choice is hidden.
   New: `GET /api/media/jellyfin`, `GET /api/media/jellyfin/next`.
+- An intake API for the home Telegram bot: `GET /api/intake/jellyfin`, `POST /api/intake/download`,
+  `GET /api/intake/items/<id>`. Opened only by `Authorization: Bearer $MBS_INTAKE_TOKEN` (32+ characters),
+  which opens nothing else; the browser's login and API token do not open it. Jellyfin destination only.
 - A Chrome extension (`extensions/chrome-jellyfin`): sends the page, or a video stream the page loaded
   (HLS, DASH, MP4), to the studio with a Jellyfin destination, from its button or the right-click menu.
 

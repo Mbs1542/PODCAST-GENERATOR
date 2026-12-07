@@ -51,6 +51,8 @@ APP_ID = "mbs-studio"
 SESSION_COOKIE = "mbs_session"
 SESSION_DAYS = 30
 PUBLIC_PATHS = {"/login", "/logo", "/api/hello"}
+# Service-to-service entry (the home Telegram bot): a bearer token instead of the browser's login
+INTAKE_PREFIX = "/api/intake/"
 CF_ACCESS_HEADER = "cf-access-jwt-assertion"
 MAX_FAILED_LOGINS = 5
 LOGIN_WINDOW_SECONDS = 300
@@ -117,6 +119,8 @@ class AppState:
         # request except the public paths must arrive with the header it verified
         self.external_auth: str = ""
         self.sessions: set = set()
+        # MBS_INTAKE_TOKEN: lets another service on the same network use /api/intake/* only
+        self.intake_token: str = ""
         self.failed_logins: Dict[str, list] = {}
 
 
@@ -193,6 +197,15 @@ def create_app(root: Path, runner_factory=None, media_runner_factory=None) -> Fa
         if state.allowed_hosts and host not in state.allowed_hosts:
             return PlainTextResponse("Forbidden host", status_code=403)
         path = request.url.path
+        if path.startswith(INTAKE_PREFIX):
+            # Only the bearer token opens these paths; the browser's login and API token do not
+            bearer = request.headers.get("authorization", "")
+            if not state.intake_token or not secrets.compare_digest(
+                    bearer.encode("utf-8"), f"Bearer {state.intake_token}".encode("utf-8")):
+                return JSONResponse({"detail": "unauthorized"}, status_code=401)
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
+            return response
         # Behind Cloudflare Access, Traefik has checked this JWT's signature and audience; a request
         # without it did not come through that gate (another container calling the port directly)
         if (state.external_auth == "cloudflare-access" and path not in PUBLIC_PATHS

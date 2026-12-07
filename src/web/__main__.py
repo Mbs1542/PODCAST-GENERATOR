@@ -138,6 +138,11 @@ def main() -> None:
     state.allowed_hosts = allowed
     state.access_key = access_key
     state.external_auth = external_auth
+    intake = os.environ.get("MBS_INTAKE_TOKEN", "").strip()
+    if intake and len(intake) < 32:
+        print("MBS_INTAKE_TOKEN is shorter than 32 characters; the intake API stays off.", file=sys.stderr)
+        intake = ""
+    state.intake_token = intake
     if not local and not access_key and not external_auth:
         print("Note: listening on all interfaces without MBS_ACCESS_KEY. Publish the port on 127.0.0.1 only "
               "(the docker-compose default), or set MBS_ACCESS_KEY.", flush=True)

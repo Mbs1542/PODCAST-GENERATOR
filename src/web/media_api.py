@@ -137,7 +137,41 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
 
     @app.post("/api/media/download")
     async def media_download(request: Request) -> Dict[str, Any]:
+        items = _start_downloads(await request.json(), request)
+        return {"items": [_view(i, store) for i in items]}
+
+    # ------------------------------------------------------------------ intake: the home Telegram bot
+    # The server's guard admits /api/intake/* only with the MBS_INTAKE_TOKEN bearer token. Jellyfin only:
+    # a link in, an episode or a movie out; no folders, no cookies upload, no other part of the app.
+
+    def _intake_view(item: MediaItem) -> Dict[str, Any]:
+        return {"id": item.id, "status": item.status, "stage": item.stage, "progress": item.progress,
+                "error": item.error, "title": item.title, "files": [f["name"] for f in item.files]}
+
+    @app.get("/api/intake/jellyfin")
+    def intake_jellyfin() -> Dict[str, Any]:
+        return {"enabled": jellyfin.enabled, "series": jellyfin.series() if jellyfin.enabled else []}
+
+    @app.post("/api/intake/download")
+    async def intake_download(request: Request) -> Dict[str, Any]:
         body = await request.json()
+        if not isinstance(body, dict):
+            raise HTTPException(400, "bad request")
+        clean = {k: body[k] for k in ("url", "quality", "playlist", "cookies", "referer", "jf_kind", "jf_series",
+                                      "jf_season", "jf_episode", "jf_title", "jf_year") if k in body}
+        url = (str(clean.pop("url", "")).split() or [""])[0]  # one link per call
+        clean.update(urls=url, destination="jellyfin", subtitles=True)
+        item = _start_downloads(clean, request)[0]
+        return _intake_view(item)
+
+    @app.get("/api/intake/items/{item_id}")
+    def intake_item(item_id: str) -> Dict[str, Any]:
+        item = _item(item_id)
+        if item.kind != "download" or item.options.get("destination") != "jellyfin":
+            raise HTTPException(404, "הפריט לא נמצא")
+        return _intake_view(item)
+
+    def _start_downloads(body: Dict[str, Any], request: Request) -> list:
         urls = parse_urls(str(body.get("urls", "")))
         if not urls:
             raise HTTPException(400, "הדבק לפחות קישור אחד שמתחיל ב-https://")
@@ -161,8 +195,7 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
                 options["folder"] = str(resolve_save_folder(str(body["folder"])))
             except ChainError as exc:
                 raise HTTPException(400, str(exc))
-        items = [runner.submit_download(url, dict(options)) for url in urls]
-        return {"items": [_view(i, store) for i in items]}
+        return [runner.submit_download(url, dict(options)) for url in urls]
 
     @app.post("/api/media/{item_id}/reveal")
     def media_reveal(item_id: str, request: Request) -> Dict[str, Any]:

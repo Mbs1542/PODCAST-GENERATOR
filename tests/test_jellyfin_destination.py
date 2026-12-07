@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -135,3 +136,48 @@ def test_api_download_to_jellyfin(client):
     assert done["status"] == "done", done
     assert (client.drop.incoming / "גולסטאר - S12E22.mp4").read_bytes() == b"media"
     assert FakeTranscriber.calls == [] or all(c[0] != "My Video.mp4" for c in FakeTranscriber.calls)
+
+
+INTAKE = "t" * 40
+
+
+def test_intake_needs_its_own_token(client):
+    assert client.get("/api/intake/jellyfin").status_code == 401           # intake off: no token configured
+    client.app.state.mbs.intake_token = INTAKE
+    assert client.get("/api/intake/jellyfin").status_code == 401           # the browser's API token is not enough
+    assert client.get("/api/intake/jellyfin", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    ok = client.get("/api/intake/jellyfin", headers={"Authorization": f"Bearer {INTAKE}"})
+    assert ok.status_code == 200 and ok.json()["series"][0]["name"] == "גולסטאר"
+    # the intake token opens nothing outside /api/intake/
+    other = client.get("/api/media", headers={"Authorization": f"Bearer {INTAKE}", "X-MBS-Token": ""})
+    assert other.status_code == 401
+
+
+def test_intake_download_to_jellyfin(client):
+    client.app.state.mbs.intake_token = INTAKE
+    auth = {"Authorization": f"Bearer {INTAKE}", "X-MBS-Token": ""}
+    bad = client.post("/api/intake/download", headers=auth, json={"url": "https://x.test/v", "jf_kind": "episode"})
+    assert bad.status_code == 400
+    # a folder on disk can never be chosen through the intake
+    made = client.post("/api/intake/download", headers=auth, json={
+        "url": "https://x.test/v https://x.test/second", "jf_kind": "episode", "jf_series": "גולסטאר",
+        "jf_season": 12, "folder": "/tmp/elsewhere"}).json()
+    assert set(made) == {"id", "status", "stage", "progress", "error", "title", "files"}
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        item = client.get(f"/api/intake/items/{made['id']}", headers=auth).json()
+        if item["status"] not in ("queued", "running"):
+            break
+        time.sleep(0.05)
+    assert item["status"] == "done" and item["files"] == ["גולסטאר - S12E22.mp4"]
+    assert len(client.get("/api/media").json()["items"]) == 1                # only the first link was taken
+    plain = client.post("/api/media/download", json={"urls": "https://x.test/p"}).json()["items"][0]
+    assert client.get(f"/api/intake/items/{plain['id']}", headers=auth).status_code == 404
+
+
+def test_intake_behind_cloudflare_access(client):
+    state = client.app.state.mbs
+    state.intake_token, state.external_auth = INTAKE, "cloudflare-access"
+    assert client.get("/api/intake/jellyfin", headers={"Authorization": f"Bearer {INTAKE}"}).status_code == 200
+    assert client.get("/api/media").status_code == 403          # everything else still needs the Access header
+    assert client.get("/m/").status_code == 403
