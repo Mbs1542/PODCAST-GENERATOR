@@ -18,6 +18,13 @@ The same thing as the iPhone Shortcut "שלח לג'ליפין", for Chrome on a 
 3. **📨 Send to the bot in Telegram**: Telegram opens on the bot's chat with the link typed in; press
    send. The link is also on the clipboard; without the Telegram app, "open through the browser".
    A video that is not the page is sent with its page on a second line (the studio uses it as the Referer).
+- **⭐ your video**: the popup measures every stream (an HLS playlist's segments, a DASH manifest's length)
+  and the `<video>` elements in the page and its frames. The one as long as the biggest video playing is
+  starred; short ones (under 75 s) and advert requests (VMAP, `apo=monetization`, VAST, doubleclick) are
+  folded under "פרסומות וכתובות כפולות", as are other addresses of the same film. A stream served by a
+  video site (Dailymotion, an embedded YouTube/Vimeo) is offered as the site's own page, which does not expire.
+- Telegram: the app by default (`tg://`, no tab left behind). "Open in Telegram in the browser" switches to
+  Telegram Web (the link is on the clipboard: paste and send), and is remembered; "back to the app" is in settings.
 - Right-click a page, link or video → **שלח לג'ליפין** opens the same popup with that address chosen.
 - **Direct to the studio, without Telegram** (folded section): needs this Chrome signed in to
   studio.mbs-home.org (Cloudflare Access); series/season/episode or movie are chosen in the popup.
