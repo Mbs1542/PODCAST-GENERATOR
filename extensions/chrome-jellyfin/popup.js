@@ -243,8 +243,16 @@ async function showSources(tab) {
       s.copy = !s.ad && shown.some((o) => near(o.seconds, s.seconds) || (o.live && s.live));
       if (!s.ad && !s.copy) shown.push(s);
     }
+    for (const s of streams) if (s.keep) s.copy = false;
+    {
+    }
     const longest = shown.filter((s) => !s.live).sort((a, b) => (b.seconds || 0) - (a.seconds || 0))[0];
     const target = film || (longest && longest.seconds >= 120 ? longest.seconds : 0);
+    // The direct stream of the film: it downloads even when the video site locks the page to its own player
+    // (embed-only videos give 403 on the site page). Keep the best one in the main list, labelled "זרם ישיר".
+    const direct = shown.find((s) => !s.live && (near(s.seconds, target) || (!target && s.seconds >= 120)))
+      || (!target && shown.find((s) => s.live));
+    if (direct) { direct.keep = true; direct.tag = direct.live ? `זרם ישיר · ${hostOf(direct.url)}` : "זרם ישיר"; }
     const sites = items.filter((i) => i.site && !i.ad);
     let best = null;
     if (VIDEO_SITE.test(hostOf(pageUrl))) best = all.get(pageUrl);
@@ -253,13 +261,15 @@ async function showSources(tab) {
       || shown.find((s) => near(s.seconds, target))
       || (target ? null : (sites.length === 1 ? sites[0] : null));
     if (best) best.best = true;
-    const main = items.filter((i) => !i.ad && !i.copy);
-    main.sort((a, b) => (b.picked || 0) - (a.picked || 0) || b.best - a.best || (b.page || 0) - (a.page || 0) || (b.site || 0) - (a.site || 0));
+    const main = items.filter((i) => (!i.ad && !i.copy) || i.keep);
+    main.sort((a, b) => (b.picked || 0) - (a.picked || 0) || b.best - a.best || (b.page || 0) - (a.page || 0) || (b.site || 0) - (a.site || 0) || (b.keep || 0) - (a.keep || 0));
     const extra = items.filter((i) => i.ad || i.copy);
     const checked = picked ? picked.url : (best || all.get(pageUrl) || main[0] || {}).url;
     render(main, extra, checked);
     const help = best
-      ? "⭐ = הסרטון הארוך שמתנגן בדף. פרסומות קצרות וכתובות כפולות מקופלות למטה."
+      ? (direct && best.site
+          ? "⭐ = הסרטון שמתנגן בדף. אם ההורדה נכשלת (סרטון נעול), בחר \u201Cזרם ישיר\u201D ושלח מהר (פג אחרי כמה דקות)."
+          : "⭐ = הסרטון הארוך שמתנגן בדף. פרסומות וכתובות כפולות מקופלות למטה.")
       : streams.length ? "לא ברור איזה סרטון: הפעל את הסרטון עצמו (אחרי הפרסומות) ופתח שוב." : "";
     $("streams-help").textContent = all.size > 1
       ? help || "הדף עצמו מתאים לרוב האתרים (יוטיוב וכו'). אם הוא לא יורד, נסה נגן מוטמע או זרם."
