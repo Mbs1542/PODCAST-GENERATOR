@@ -18,10 +18,13 @@ input:not([type=radio]):not([type=checkbox]), select { padding: 6px 8px; border:
 .check { display: block; margin-bottom: 10px; }
 button { padding: 7px 12px; border-radius: 7px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
 button.primary { width: 100%; background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; font-size: 14px; }
+button.secondary { width: 100%; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#to-bot { margin-bottom: 4px; }
+#direct label.field.small { font-weight: 400; }
 button:disabled { opacity: .55; cursor: default; }
 .muted { opacity: .7; }
 .small { font-size: 12px; }
-#result.ok { color: #16a34a; }
-#result.bad { color: #dc2626; }
+#result.ok, #bot-result.ok { color: #16a34a; }
+#result.bad, #bot-result.bad { color: #dc2626; }
 details { margin-top: 8px; }
 [hidden] { display: none !important; }

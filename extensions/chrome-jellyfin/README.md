@@ -1,29 +1,32 @@
 # Chrome extension: send a video to Jellyfin
 
-Captures the address of the video you are watching and asks M.B.S Studio to download it straight
-into the home Jellyfin library (a series episode or a movie).
+Finds the videos on the page you are on and sends the one you pick to the home media bot in Telegram
+(@MBSMediaBot). The bot asks series or movie, M.B.S Studio downloads it, and it shows up in Jellyfin.
+The same thing as the iPhone Shortcut "שלח לג'ליפין", for Chrome on a computer.
 
 ## Install (once)
 
 1. Chrome → `chrome://extensions` → turn on **Developer mode** (top right).
 2. **Load unpacked** → choose this folder (`extensions/chrome-jellyfin`).
 3. Pin the extension (puzzle icon → pin).
-4. Open https://studio.mbs-home.org once in the same Chrome and sign in through Cloudflare Access.
 
 ## Use
 
-- On the video's page, click the extension: choose **this page** or a **stream** the page loaded
-  (the badge counts the streams; play the video first so the page loads it), series + season
-  (the episode number fills itself), and **Send to Jellyfin**.
-- Or right-click the page, a link or a video → **שלח לג'ליפין**.
-- Progress is on the studio's Tools → Download screen. The episode shows up in Jellyfin a minute or
-  two after the download ends.
+1. On the video's page (play it for a moment, so the page loads the stream), click the extension.
+2. Pick what to send: **this page** (right for YouTube and most sites), a **player embedded** in the page
+   (YouTube/Vimeo inside a news article), the page's own video, or a **stream** (HLS/DASH/MP4).
+3. **📨 Send to the bot in Telegram**: Telegram opens on the bot's chat with the link typed in; press
+   send. The link is also on the clipboard; without the Telegram app, "open through the browser".
+   A video that is not the page is sent with its page on a second line (the studio uses it as the Referer).
+- Right-click a page, link or video → **שלח לג'ליפין** opens the same popup with that address chosen.
+- **Direct to the studio, without Telegram** (folded section): needs this Chrome signed in to
+  studio.mbs-home.org (Cloudflare Access); series/season/episode or movie are chosen in the popup.
 
 ## How it works
 
-- `background.js` watches each tab's requests for `.m3u8`, `.mpd`, `.mp4`, `.webm` and keeps them
-  per tab in `chrome.storage.session` (forgotten when the tab navigates or closes).
-- `popup.js` reads the studio's per-launch API token from `/m/` (the Access cookie goes with the
-  request), then `POST /api/media/download` with `destination=jellyfin`. A captured stream is sent with
-  the page as its Referer.
-- The server address is in the popup's settings (default `https://studio.mbs-home.org`).
+- `background.js` watches each tab's requests for `.m3u8`, `.mpd`, `.mp4`, `.webm` (also those made by
+  players inside frames) and keeps them per tab in `chrome.storage.session`.
+- `popup.js` also reads the page itself (`chrome.scripting`): embedded players, `og:video`, `<video>`
+  sources and the page's resource timing. Same rules as the Shortcut's `find_video.js` in homelab
+  (`services/israeli-pipeline/userbot/shortcut/`).
+- Settings (folded section): the studio's address and the bot's name.

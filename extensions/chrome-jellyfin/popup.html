@@ -8,52 +8,53 @@
 <body>
   <header><img src="icons/icon-32.png" alt=""><b>שליחה לג'ליפין</b><span id="state" class="muted"></span></header>
 
-  <section id="login" hidden>
-    <p>צריך להתחבר לאולפן (Cloudflare Access) בדפדפן הזה.</p>
-    <button id="open-studio" class="primary">פתח את האולפן להתחברות</button>
-    <p class="muted small">אחרי ההתחברות סגור את הלשונית ולחץ שוב על התוסף.</p>
-  </section>
+  <fieldset>
+    <legend>איזה סרטון</legend>
+    <div id="sources"></div>
+    <p class="muted small" id="streams-help"></p>
+  </fieldset>
 
-  <section id="form" hidden>
-    <fieldset>
-      <legend>מה לשלוח</legend>
-      <div id="sources"></div>
-      <p class="muted small" id="streams-help"></p>
-    </fieldset>
+  <button id="to-bot" class="primary">📨 שלח לבוט בטלגרם</button>
+  <p id="bot-result" class="small" role="status"></p>
 
-    <div class="row">
-      <label><input type="radio" name="kind" value="episode" checked> פרק בסדרה</label>
-      <label><input type="radio" name="kind" value="movie"> סרט</label>
-    </div>
+  <details id="direct">
+    <summary class="small">שליחה ישירה לאולפן, בלי טלגרם</summary>
 
-    <div id="episode">
-      <label class="field">סדרה<input id="series" list="series-list" maxlength="80" autocomplete="off" placeholder="קיימת או חדשה"></label>
-      <datalist id="series-list"></datalist>
+    <section id="login" hidden>
+      <p>צריך להתחבר לאולפן (Cloudflare Access) בדפדפן הזה.</p>
+      <button id="open-studio">פתח את האולפן להתחברות</button>
+    </section>
+
+    <section id="form" hidden>
       <div class="row">
-        <label class="field">עונה<input id="season" type="number" min="0" max="300" value="1"></label>
-        <label class="field">פרק<input id="episode-no" type="number" min="1" max="9999" placeholder="הבא בתור"></label>
+        <label><input type="radio" name="kind" value="episode" checked> פרק בסדרה</label>
+        <label><input type="radio" name="kind" value="movie"> סרט</label>
       </div>
-    </div>
-    <div id="movie" hidden>
-      <label class="field">שם הסרט<input id="title" maxlength="80" placeholder="ריק: השם של הסרטון"></label>
-      <label class="field">שנה<input id="year" type="number" min="1900" max="2100" placeholder="לא חובה"></label>
-    </div>
+      <div id="episode">
+        <label class="field">סדרה<input id="series" list="series-list" maxlength="80" autocomplete="off" placeholder="קיימת או חדשה"></label>
+        <datalist id="series-list"></datalist>
+        <div class="row">
+          <label class="field">עונה<input id="season" type="number" min="0" max="300" placeholder="האחרונה"></label>
+          <label class="field">פרק<input id="episode-no" type="number" min="1" max="9999" placeholder="הבא בתור"></label>
+        </div>
+      </div>
+      <div id="movie" hidden>
+        <label class="field">שם הסרט<input id="title" maxlength="80" placeholder="ריק: השם של הסרטון"></label>
+        <label class="field">שנה<input id="year" type="number" min="1900" max="2100" placeholder="לא חובה"></label>
+      </div>
+      <div class="row">
+        <label class="field">איכות<select id="quality">
+          <option value="best">הכי טובה</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
+        <label class="field">עוגיות<select id="cookies"><option value="">בלי</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" id="playlist"> כל הפלייליסט (כל סרטון פרק, לפי הסדר)</label>
+      <button id="send" class="secondary">שלח לאולפן</button>
+      <p id="result" class="small" role="status"></p>
+    </section>
 
-    <div class="row">
-      <label class="field">איכות<select id="quality">
-        <option value="best">הכי טובה</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
-      <label class="field">עוגיות<select id="cookies"><option value="">בלי</option></select></label>
-    </div>
-    <label class="check"><input type="checkbox" id="playlist"> כל הפלייליסט (כל סרטון פרק, לפי הסדר)</label>
-
-    <button id="send" class="primary">שלח לג'ליפין</button>
-    <p id="result" class="small" role="status"></p>
-  </section>
-
-  <details id="settings">
-    <summary class="small muted">הגדרות</summary>
-    <label class="field">כתובת האולפן<input id="server" dir="ltr" placeholder="https://studio.mbs-home.org"></label>
-    <button id="save-server">שמור</button>
+    <label class="field small">כתובת האולפן<input id="server" dir="ltr" placeholder="https://studio.mbs-home.org"></label>
+    <label class="field small">שם הבוט בטלגרם<input id="bot" dir="ltr" placeholder="MBSMediaBot"></label>
+    <button id="save-settings">שמור הגדרות</button>
   </details>
   <script src="popup.js"></script>
 </body>
