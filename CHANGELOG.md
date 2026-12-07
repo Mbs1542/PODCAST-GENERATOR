@@ -2,6 +2,12 @@
 
 Every release passes the release gate first (`python -m scripts.gate`); the version lives in `src/version.py`.
 
+## [3.8.1] - 2026-12-07
+
+- Fix: before the first API key was saved the settings did not load, and the web app wrote projects,
+  downloads and exams into `outputs/` inside the app folder (in a container: the image, lost on every
+  rebuild) instead of `OUTPUT_BASE_DIR` (`/data/outputs` on the volume).
+
 ## [3.8.0] - 2026-12-07
 
 - Downloads can go to Jellyfin instead of staying in the studio: "Destination" on the download form

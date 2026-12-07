@@ -193,3 +193,18 @@ def test_intake_behind_cloudflare_access(client):
     assert client.get("/api/intake/jellyfin", headers={"Authorization": f"Bearer {INTAKE}"}).status_code == 200
     assert client.get("/api/media").status_code == 403          # everything else still needs the Access header
     assert client.get("/m/").status_code == 403
+
+
+def test_outputs_follow_output_base_dir_before_any_key(tmp_path, monkeypatch):
+    """No API key yet (settings do not load): outputs still go to OUTPUT_BASE_DIR, not into the app folder."""
+    root = tmp_path / "app"
+    (root / "docs").mkdir(parents=True)
+    shutil.copy(REPO / "docs" / "guide.he.html", root / "docs")
+    shutil.copy(REPO / "LOGO.JPEG", root)
+    target = tmp_path / "volume" / "outputs"
+    monkeypatch.setenv("OUTPUT_BASE_DIR", str(target))
+    monkeypatch.setenv("MBS_ENV_FILE", str(tmp_path / "volume" / ".env"))  # missing: nothing configured
+    app = create_app(root, runner_factory=fake_runner_factory())
+    assert app.state.mbs.settings_store.load_settings()[0] is None
+    assert app.state.mbs.media_store.root == target / "media"
+    assert not (root / "outputs").exists()

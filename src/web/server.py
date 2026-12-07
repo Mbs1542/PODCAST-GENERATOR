@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import html
 import json
+import os
 import re
 import secrets
 import tempfile
@@ -83,7 +84,9 @@ class AppState:
         self.token = secrets.token_urlsafe(24)
         self.settings_store = SettingsStore(root)
         settings, _ = self.settings_store.load_settings()
-        outputs = settings.output_base_dir if settings else root / "outputs"
+        # Before the first API key is saved the settings do not load; the outputs folder must still be the
+        # configured one (a container's /data/outputs on its volume), not a folder inside the image
+        outputs = settings.output_base_dir if settings else Path(os.environ.get("OUTPUT_BASE_DIR") or "outputs")
         outputs = outputs if Path(outputs).is_absolute() else root / outputs
         self.store = ProjectStore(outputs)
         self.brand = BrandStore(outputs, root)
