@@ -290,9 +290,11 @@ function openApp(text) {
   a.click();
 }
 
+// Telegram Web A opens a tg:// address passed as "tgaddr", text included: the chat opens with the link typed in
 async function openWeb() {
   await chrome.storage.sync.set({ telegram: "web" });
-  await chrome.tabs.create({ url: `https://web.telegram.org/k/#@${encodeURIComponent(bot)}` });
+  const address = `tg://resolve?domain=${encodeURIComponent(bot)}&text=${encodeURIComponent(lastText)}`;
+  await chrome.tabs.create({ url: `https://web.telegram.org/a/#?tgaddr=${encodeURIComponent(address)}` });
 }
 
 async function sendToBot() {
@@ -308,7 +310,7 @@ async function sendToBot() {
   $("bot-result").className = "small ok";
   $("bot-result").innerHTML = "נפתחת אפליקציית טלגרם בצ'אט עם הבוט, והקישור כבר כתוב: לחץ שלח."
     + (copied ? " הקישור גם הועתק." : "")
-    + `<br>לא נפתח כלום? <button id="use-web" class="link">פתח בטלגרם בדפדפן</button> והדבק בצ'אט (Ctrl+V).`;
+    + `<br>לא נפתח כלום? <button id="use-web" class="link">פתח בטלגרם בדפדפן</button>.`;
   $("use-web").addEventListener("click", openWeb);
 }
 

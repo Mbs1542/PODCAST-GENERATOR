@@ -24,7 +24,7 @@ The same thing as the iPhone Shortcut "שלח לג'ליפין", for Chrome on a 
   folded under "פרסומות וכתובות כפולות", as are other addresses of the same film. A stream served by a
   video site (Dailymotion, an embedded YouTube/Vimeo) is offered as the site's own page, which does not expire.
 - Telegram: the app by default (`tg://`, no tab left behind). "Open in Telegram in the browser" switches to
-  Telegram Web (the link is on the clipboard: paste and send), and is remembered; "back to the app" is in settings.
+  Telegram Web A (`web.telegram.org/a/#?tgaddr=tg://resolve?…&text=…`, the link typed in; also on the clipboard), and is remembered; "back to the app" is in settings.
 - Right-click a page, link or video → **שלח לג'ליפין** opens the same popup with that address chosen.
 - **Direct to the studio, without Telegram** (folded section): needs this Chrome signed in to
   studio.mbs-home.org (Cloudflare Access); series/season/episode or movie are chosen in the popup.
