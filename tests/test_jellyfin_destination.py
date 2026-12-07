@@ -208,3 +208,35 @@ def test_outputs_follow_output_base_dir_before_any_key(tmp_path, monkeypatch):
     assert app.state.mbs.settings_store.load_settings()[0] is None
     assert app.state.mbs.media_store.root == target / "media"
     assert not (root / "outputs").exists()
+
+
+def test_stream_upload_to_jellyfin(client, tmp_path):
+    """The browser-side downloader: raw stream bytes in, remuxed episode in the Jellyfin incoming folder."""
+    import subprocess
+    src = tmp_path / "tiny.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=32x32:r=5",
+                    "-t", "1", "-pix_fmt", "yuv420p", str(src)], check=True)
+    data = src.read_bytes()
+
+    assert client.post("/api/media/stream/start", json={"jf_kind": "episode", "jf_series": "x",
+                                                        "container": "avi"}).status_code == 400
+
+    start = client.post("/api/media/stream/start", json={
+        "jf_kind": "episode", "jf_series": "גולסטאר", "jf_season": "13", "container": "mp4", "name": "browser"}).json()
+    assert "id" in start and "item" in start
+    half = len(data) // 2
+    assert client.post(f"/api/media/stream/chunk?id={start['id']}", content=data[:half]).status_code == 200
+    assert client.post(f"/api/media/stream/chunk?id={start['id']}", content=data[half:]).status_code == 200
+    fin = client.post(f"/api/media/stream/finish?id={start['id']}", json={}).json()
+    assert fin["name"] == "גולסטאר - S13E01.mp4"
+    placed = client.drop.incoming / "גולסטאר - S13E01.mp4"
+    assert placed.exists() and placed.stat().st_size > 0
+    item = client.get(f"/api/media/{start['item']}").json()
+    assert item["status"] == "done"
+
+
+def test_stream_upload_rejects_empty_and_unknown(client):
+    start = client.post("/api/media/stream/start", json={
+        "jf_kind": "movie", "jf_title": "סרט", "container": "ts"}).json()
+    assert client.post(f"/api/media/stream/finish?id={start['id']}", json={}).status_code == 400  # no bytes
+    assert client.post("/api/media/stream/chunk?id=nope", content=b"x").status_code == 404

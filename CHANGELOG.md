@@ -2,6 +2,15 @@
 
 Every release passes the release gate first (`python -m scripts.gate`); the version lives in `src/version.py`.
 
+## [3.9.0] - 2026-12-07
+
+- Add: download inside your own browser, for videos a site locks to its player. The studio could not
+  fetch an embed-locked Dailymotion stream (403); the Chrome extension now downloads the HLS/MP4 in the
+  browser that is allowed to play it and uploads the bytes to the studio, which remuxes to mp4 (ffmpeg
+  `-c copy`) and files it in Jellyfin. New routes `/api/media/stream/{start,chunk,finish,abort}` (behind
+  the normal Access + token guard); supports clear-key AES-128 HLS and refuses DRM. yt-dlp now carries
+  `curl_cffi` and a Dailymotion-CDN profile for public streams.
+
 ## [3.8.1] - 2026-12-07
 
 - Fix: before the first API key was saved the settings did not load, and the web app wrote projects,

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>הורדה דרך הדפדפן · לג'ליפין</title>
+<link rel="stylesheet" href="popup.css">
+<link rel="stylesheet" href="download.css">
+</head>
+<body class="page">
+  <header><img src="icons/icon-32.png" alt=""><b>הורדה דרך הדפדפן → ג'ליפין</b></header>
+
+  <p class="muted small">הדפדפן הזה מוריד את הסרטון (בסשן שמורשה לנגן אותו) ושולח אותו לאולפן. האולפן לא פונה
+    לאתר המקור. אל תסגור את הטאב עד הסוף.</p>
+
+  <section id="source" class="card">
+    <div class="field"><span class="muted small">הזרם שנבחר</span><div id="src-url" class="url"></div></div>
+  </section>
+
+  <section id="login" class="card" hidden>
+    <p>צריך להתחבר לאולפן (Cloudflare Access) בדפדפן הזה, ואז לרענן.</p>
+    <button id="open-studio" class="secondary">פתח את האולפן להתחברות</button>
+  </section>
+
+  <section id="form" class="card" hidden>
+    <div class="row">
+      <label><input type="radio" name="kind" value="episode" checked> פרק בסדרה</label>
+      <label><input type="radio" name="kind" value="movie"> סרט</label>
+    </div>
+    <div id="episode">
+      <label class="field">סדרה<input id="series" list="series-list" maxlength="80" autocomplete="off" placeholder="קיימת או חדשה"></label>
+      <datalist id="series-list"></datalist>
+      <div class="row">
+        <label class="field">עונה<input id="season" type="number" min="0" max="300" placeholder="האחרונה"></label>
+        <label class="field">פרק<input id="episode-no" type="number" min="1" max="9999" placeholder="הבא בתור"></label>
+      </div>
+    </div>
+    <div id="movie" hidden>
+      <label class="field">שם הסרט<input id="title" maxlength="80" placeholder="ריק: שם הסרטון"></label>
+      <label class="field">שנה<input id="year" type="number" min="1900" max="2100" placeholder="לא חובה"></label>
+    </div>
+    <button id="start" class="primary">⬇️ התחל הורדה</button>
+  </section>
+
+  <section id="progress" class="card" hidden>
+    <div class="bar"><div id="bar-fill"></div></div>
+    <p id="prog-text" class="small"></p>
+    <button id="cancel" class="link">בטל</button>
+  </section>
+
+  <p id="result" class="small" role="status"></p>
+  <script src="download.js"></script>
+</body>
+</html>

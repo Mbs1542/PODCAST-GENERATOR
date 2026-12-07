@@ -16,6 +16,7 @@ from ..media.jellyfin import JellyfinDrop, JellyfinError, clean_name, parse_targ
 from ..transcribe import TRANSCRIBE_LANGUAGES, TRANSCRIBE_QUALITIES, normalize_quality
 from .chain import ChainError, combine_transcripts, pick_folder, recommend_length, resolve_save_folder, reveal, transcript_stats
 from .media import MediaItem, MediaStore, is_transcribable, parse_urls, validate_download_options
+from .stream_upload import register_stream_upload
 
 MAX_PODCAST_SOURCES = 12
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
@@ -38,6 +39,7 @@ def _view(item: MediaItem, store: MediaStore, full: bool = False) -> Dict[str, A
 def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[Dict[str, Any]], Dict[str, Any]]) -> None:
     store, runner = state.media_store, state.media_runner
     jellyfin = getattr(runner, "jellyfin", None) or JellyfinDrop(None)
+    register_stream_upload(app, store, jellyfin)  # in-browser download -> upload -> Jellyfin
 
     def _item(item_id: str) -> MediaItem:
         item = store.get(item_id)

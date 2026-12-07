@@ -328,6 +328,18 @@ async function sendToBot() {
   $("use-web").addEventListener("click", openWeb);
 }
 
+// --------------------------------------------- download inside this browser (for embed-locked videos)
+
+// Hands the chosen stream to a full extension page that downloads it here, in the session that is allowed
+// to play it, and uploads the bytes to the studio. A page (not the popup) so it survives the popup closing.
+async function openBrowserDownload() {
+  const url = chosen();
+  if (!url) return say("bot-result", "בחר סרטון", "bad");
+  await chrome.storage.session.set({ job: { url, page: pageUrl, at: Date.now() } });
+  await chrome.tabs.create({ url: chrome.runtime.getURL("download.html") });
+  window.close();
+}
+
 // ------------------------------------------------------------------ second way: straight to the studio
 
 async function readToken() {
@@ -458,6 +470,7 @@ $("series").addEventListener("change", () => {
 });
 $("season").addEventListener("change", nextHint);
 $("to-bot").addEventListener("click", sendToBot);
+$("to-browser").addEventListener("click", openBrowserDownload);
 $("send").addEventListener("click", sendDirect);
 $("sources").addEventListener("change", () => { userChose = true; });
 $("direct").addEventListener("toggle", () => $("direct").open && openDirect());
