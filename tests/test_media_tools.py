@@ -41,11 +41,13 @@ def test_site_profiles_and_safe_options(tmp_path):
     assert options["format"] == "bestaudio/best" and options["noplaylist"]
     assert any(p["key"] == "FFmpegExtractAudio" for p in options["postprocessors"])
     assert "nocheckcertificate" not in options  # TLS stays verified, unlike the old .bat
+    assert "format_sort" not in options  # audio-only: codec preference is meaningless
     course = build_options(DownloadRequest("https://johnbryce.sylla.academy/c", tmp_path, playlist=True, cookies=tmp_path / "c.txt"),
                            sylla, logs.append)
     assert course["outtmpl"].endswith("%(playlist_index)03d - %(title).90B.%(ext)s")
     assert course["cookiefile"].endswith("c.txt") and course["http_headers"]["Referer"].startswith("https://johnbryce")
     assert course["subtitleslangs"] == ["he", "en"] and course["merge_output_format"] == "mp4"
+    assert course["format_sort"] == ["vcodec:h264"]  # prefer H.264 so TVs/cast devices don't choke on AV1
     with pytest.raises(DownloadError):
         build_options(DownloadRequest("https://x.y", tmp_path, quality="8k"), site_profile("https://x.y"), logs.append)
 

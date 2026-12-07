@@ -130,6 +130,12 @@ def build_options(request: DownloadRequest, profile: SiteProfile, log: Callable[
         options["postprocessors"].append({"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "0"})
     else:
         options["merge_output_format"] = "mp4"
+        # Prefer H.264 for the video stream. Many TVs and cast devices cannot hardware-decode AV1 (or
+        # VP9) and freeze a few minutes into playback; Dailymotion and others serve an AV1 variant as
+        # "best", so without this a download lands unplayable on the TV. Codec is ranked above
+        # resolution, but the best H.264 is still chosen among H.264 formats, and AV1/VP9 is used only
+        # when a source offers no H.264 at all.
+        options["format_sort"] = ["vcodec:h264"]
         if request.subtitles:
             options.update({"writesubtitles": True, "writeautomaticsub": True, "subtitleslangs": SUBTITLE_LANGUAGES})
             options["postprocessors"].append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
