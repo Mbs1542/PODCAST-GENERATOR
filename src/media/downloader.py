@@ -43,6 +43,7 @@ class SiteProfile:
     impersonate: str = ""        # e.g. "chrome": needs yt-dlp's curl_cffi extra
     needs_cookies: bool = False
     single_video: bool = False   # the page lists one video; never expand it as a playlist
+    force_referer: bool = False  # the stream's CDN wants this exact referer; a page referer would be refused
 
 
 def site_profile(url: str) -> SiteProfile:
@@ -51,6 +52,13 @@ def site_profile(url: str) -> SiteProfile:
     if host.endswith("sylla.academy"):
         # Course lessons embed Vimeo players that only play for a logged-in student from the course site
         return SiteProfile("sylla", referer="https://johnbryce.sylla.academy/", needs_cookies=True)
+    if host.endswith("dmcdn.net") or host.endswith("dailymotion.com"):
+        # A signed HLS manifest the browser fetched from Dailymotion's CDN. The CDN serves it only to a
+        # browser request from the player's own origin: impersonate Chrome and send the player referer,
+        # not the embedding article's page (which the CDN rejects with 403).
+        return SiteProfile("dailymotion-cdn", referer="https://geo.dailymotion.com/",
+                           headers={"Origin": "https://geo.dailymotion.com"},
+                           impersonate="chrome", single_video=True, force_referer=True)
     if host.endswith("nachostv.com"):
         return SiteProfile("nachostv", referer=url, headers={"Origin": "https://nachostv.com"},
                            impersonate="chrome", single_video=True)
@@ -128,7 +136,7 @@ def build_options(request: DownloadRequest, profile: SiteProfile, log: Callable[
     options["postprocessors"].append({"key": "FFmpegMetadata", "add_metadata": True})
 
     headers = dict(profile.headers)
-    referer = request.referer.strip() or profile.referer
+    referer = profile.referer if profile.force_referer else (request.referer.strip() or profile.referer)
     if referer:
         headers["Referer"] = referer
     if headers:

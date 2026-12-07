@@ -1,0 +1,7 @@
+body.page { width: auto; max-width: 620px; margin: 0 auto; padding: 18px 20px 40px; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+.bar { height: 12px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: #8881; }
+#bar-fill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+#prog-text { margin: 8px 0 4px; }
+#src-url { direction: ltr; text-align: left; overflow-wrap: anywhere; font-size: 11px; opacity: .8; }
+#result.ok { color: #16a34a; } #result.bad { color: #dc2626; }

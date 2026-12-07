@@ -111,6 +111,7 @@ watchdog==6.0.0
 websockets==17.3
 xlsxwriter==3.3.1
 yt-dlp==2026.10.26
+curl-cffi==0.17.0
 annotated-types==0.8.0
 anyio==4.15.1
 click==8.5.0

@@ -12,9 +12,11 @@ from fastapi.responses import FileResponse
 
 from ..media import QUALITIES, DownloadError
 from ..media.downloader import impersonation_available
+from ..media.jellyfin import JellyfinDrop, JellyfinError, clean_name, parse_target
 from ..transcribe import TRANSCRIBE_LANGUAGES, TRANSCRIBE_QUALITIES, normalize_quality
 from .chain import ChainError, combine_transcripts, pick_folder, recommend_length, resolve_save_folder, reveal, transcript_stats
 from .media import MediaItem, MediaStore, is_transcribable, parse_urls, validate_download_options
+from .stream_upload import register_stream_upload
 
 MAX_PODCAST_SOURCES = 12
 LOCAL_CLIENTS = {"127.0.0.1", "::1", "localhost", "testclient"}
@@ -36,6 +38,8 @@ def _view(item: MediaItem, store: MediaStore, full: bool = False) -> Dict[str, A
 
 def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[Dict[str, Any]], Dict[str, Any]]) -> None:
     store, runner = state.media_store, state.media_runner
+    jellyfin = getattr(runner, "jellyfin", None) or JellyfinDrop(None)
+    register_stream_upload(app, store, jellyfin)  # in-browser download -> upload -> Jellyfin
 
     def _item(item_id: str) -> MediaItem:
         item = store.get(item_id)
@@ -81,6 +85,7 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
             "transcribe_qualities": [[k, v["label"], v["note"]] for k, v in TRANSCRIBE_QUALITIES.items()],
             "default_quality": _default_quality(),
             "parallel": runner.limit(),
+            "jellyfin": jellyfin.enabled,
         }
 
     # Fixed paths before /api/media/{item_id}, which would otherwise catch them
@@ -100,6 +105,18 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
             return {"folder": str(resolve_save_folder(chosen))}
         except ChainError as exc:
             raise HTTPException(400, str(exc))
+
+    @app.get("/api/media/jellyfin")
+    def media_jellyfin() -> Dict[str, Any]:
+        """For the download form and the browser extension: is the Jellyfin destination on, and its series."""
+        return {"enabled": jellyfin.enabled, "series": jellyfin.series() if jellyfin.enabled else []}
+
+    @app.get("/api/media/jellyfin/next")
+    def media_jellyfin_next(series: str = "", season: int = 1) -> Dict[str, Any]:
+        name = clean_name(series)
+        if not name or not jellyfin.enabled:
+            return {"next": 1}
+        return {"next": jellyfin.next_episode(name, max(0, min(season, 300)))}
 
     @app.get("/api/media/estimate")
     def media_estimate(items: str = "") -> Dict[str, Any]:
@@ -122,7 +139,41 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
 
     @app.post("/api/media/download")
     async def media_download(request: Request) -> Dict[str, Any]:
+        items = _start_downloads(await request.json(), request)
+        return {"items": [_view(i, store) for i in items]}
+
+    # ------------------------------------------------------------------ intake: the home Telegram bot
+    # The server's guard admits /api/intake/* only with the MBS_INTAKE_TOKEN bearer token. Jellyfin only:
+    # a link in, an episode or a movie out; no folders, no cookies upload, no other part of the app.
+
+    def _intake_view(item: MediaItem) -> Dict[str, Any]:
+        return {"id": item.id, "status": item.status, "stage": item.stage, "progress": item.progress,
+                "error": item.error, "title": item.title, "files": [f["name"] for f in item.files]}
+
+    @app.get("/api/intake/jellyfin")
+    def intake_jellyfin() -> Dict[str, Any]:
+        return {"enabled": jellyfin.enabled, "series": jellyfin.series() if jellyfin.enabled else []}
+
+    @app.post("/api/intake/download")
+    async def intake_download(request: Request) -> Dict[str, Any]:
         body = await request.json()
+        if not isinstance(body, dict):
+            raise HTTPException(400, "bad request")
+        clean = {k: body[k] for k in ("url", "quality", "playlist", "cookies", "referer", "jf_kind", "jf_series",
+                                      "jf_season", "jf_episode", "jf_title", "jf_year") if k in body}
+        url = (str(clean.pop("url", "")).split() or [""])[0]  # one link per call
+        clean.update(urls=url, destination="jellyfin", subtitles=True)
+        item = _start_downloads(clean, request)[0]
+        return _intake_view(item)
+
+    @app.get("/api/intake/items/{item_id}")
+    def intake_item(item_id: str) -> Dict[str, Any]:
+        item = _item(item_id)
+        if item.kind != "download" or item.options.get("destination") != "jellyfin":
+            raise HTTPException(404, "הפריט לא נמצא")
+        return _intake_view(item)
+
+    def _start_downloads(body: Dict[str, Any], request: Request) -> list:
         urls = parse_urls(str(body.get("urls", "")))
         if not urls:
             raise HTTPException(400, "הדבק לפחות קישור אחד שמתחיל ב-https://")
@@ -130,14 +181,23 @@ def register_media_routes(app: FastAPI, state: Any, project_options: Callable[[D
         options["transcribe_quality"] = _quality(body.get("transcribe_quality"))
         if options["cookies"] and store.cookie_path(options["cookies"]) is None:
             raise HTTPException(400, "קובץ העוגיות שנבחר לא נמצא")
-        if str(body.get("folder") or "").strip():
+        if options["destination"] == "jellyfin":
+            if not jellyfin.enabled:
+                raise HTTPException(400, "היעד גֶ'לִיפִין לא מוגדר בשרת הזה")
+            if options["quality"] == "audio":
+                raise HTTPException(400, "לגֶ'לִיפִין שולחים וידאו: בחר איכות וידאו, לא 'שמע בלבד'")
+            try:
+                options["jellyfin"] = asdict(parse_target(body))
+            except JellyfinError as exc:
+                raise HTTPException(400, str(exc))
+            options["transcribe"] = False  # the file leaves the studio; nothing is left to transcribe
+        elif str(body.get("folder") or "").strip():
             _require_local(request)
             try:
                 options["folder"] = str(resolve_save_folder(str(body["folder"])))
             except ChainError as exc:
                 raise HTTPException(400, str(exc))
-        items = [runner.submit_download(url, dict(options)) for url in urls]
-        return {"items": [_view(i, store) for i in items]}
+        return [runner.submit_download(url, dict(options)) for url in urls]
 
     @app.post("/api/media/{item_id}/reveal")
     def media_reveal(item_id: str, request: Request) -> Dict[str, Any]:
