@@ -48,6 +48,18 @@ def test_parse_target():
     assert parse_target({"jf_kind": "movie", "jf_year": "2024"}).year == 2024
 
 
+def test_season_defaults_to_the_series_last(tmp_path):
+    drop = library(tmp_path)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"v")
+    placed = drop.place([video], parse_target({"jf_kind": "episode", "jf_series": "גולסטאר"}), lambda _l: None)
+    assert placed[0].name == "גולסטאר - S12E22.mp4"
+    other = tmp_path / "w.mp4"
+    other.write_bytes(b"v")
+    placed = drop.place([other], parse_target({"jf_kind": "episode", "jf_series": "חדשה"}), lambda _l: None)
+    assert placed[0].name == "חדשה - S01E01.mp4"
+
+
 def test_series_and_next_episode(tmp_path):
     drop = library(tmp_path)
     assert drop.series() == [{"name": "גולסטאר", "season": 12, "next": 22}]

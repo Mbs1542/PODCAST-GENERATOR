@@ -49,7 +49,7 @@ def clean_name(value: Any, limit: int = 80) -> str:
 class JellyfinTarget:
     kind: str                 # episode | movie
     series: str = ""
-    season: int = 1
+    season: Optional[int] = None    # None: the series' last season in the library (1 for a new series)
     episode: Optional[int] = None   # None: the next free number in that season
     title: str = ""           # movie title; empty: the video's own title
     year: Optional[int] = None
@@ -73,7 +73,7 @@ def parse_target(body: Dict[str, Any]) -> JellyfinTarget:
         series = clean_name(body.get("jf_series"))
         if not series:
             raise JellyfinError("כתוב את שם הסדרה")
-        return JellyfinTarget("episode", series=series, season=number("jf_season", 0, 300) or 1,
+        return JellyfinTarget("episode", series=series, season=number("jf_season", 0, 300),
                               episode=number("jf_episode", 1, 9999))
     return JellyfinTarget("movie", title=clean_name(body.get("jf_title")), year=number("jf_year", 1900, 2100))
 
@@ -138,6 +138,10 @@ class JellyfinDrop:
                     taken.add(int(match.group(2)))
         return taken
 
+    def last_season(self, series: str) -> int:
+        seasons = self._season_dirs(series)
+        return max(seasons) if seasons else 1
+
     def next_episode(self, series: str, season: int) -> int:
         taken = self._taken(series, season)
         return max(taken) + 1 if taken else 1
@@ -152,8 +156,7 @@ class JellyfinDrop:
             return []
         result = []
         for folder in folders:
-            seasons = self._season_dirs(folder.name)
-            season = max(seasons) if seasons else 1
+            season = self.last_season(folder.name)
             try:
                 changed = folder.stat().st_mtime
             except OSError:
@@ -182,12 +185,13 @@ class JellyfinDrop:
         placed: List[Path] = []
         with _place_lock:
             episode = target.episode
+            season = target.season if target.season is not None else self.last_season(target.series)
             for source in videos:
                 suffix = source.suffix.lower()
                 if target.kind == "episode":
                     if episode is None:
-                        episode = self.next_episode(target.series, target.season)
-                    name = f"{target.series} - S{target.season:02d}E{episode:02d}{suffix}"
+                        episode = self.next_episode(target.series, season)
+                    name = f"{target.series} - S{season:02d}E{episode:02d}{suffix}"
                     episode += 1
                 else:
                     own = clean_name(_PLAYLIST_PREFIX_RE.sub("", source.stem)) or "סרט"
