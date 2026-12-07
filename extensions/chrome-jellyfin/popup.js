@@ -260,17 +260,21 @@ async function showSources(tab) {
       || (sites.length === 1 && !sites[0].seconds ? sites[0] : null)
       || shown.find((s) => near(s.seconds, target))
       || (target ? null : (sites.length === 1 ? sites[0] : null));
+    // A video embedded from a video site into some other article (not a page on the video site itself) is
+    // often locked to that player: its page 403s, but the direct stream the browser loaded downloads. Star
+    // the stream in that case, so the user sends what works; the site page stays as a fallback below it.
+    const embedded = best && best.site && !best.page && !VIDEO_SITE.test(hostOf(pageUrl));
+    if (embedded && direct && direct !== best) best = direct;
     if (best) best.best = true;
     const main = items.filter((i) => (!i.ad && !i.copy) || i.keep);
     main.sort((a, b) => (b.picked || 0) - (a.picked || 0) || b.best - a.best || (b.page || 0) - (a.page || 0) || (b.site || 0) - (a.site || 0) || (b.keep || 0) - (a.keep || 0));
     const extra = items.filter((i) => i.ad || i.copy);
     const checked = picked ? picked.url : (best || all.get(pageUrl) || main[0] || {}).url;
     render(main, extra, checked);
-    const help = best
-      ? (direct && best.site
-          ? "⭐ = הסרטון שמתנגן בדף. אם ההורדה נכשלת (סרטון נעול), בחר \u201Cזרם ישיר\u201D ושלח מהר (פג אחרי כמה דקות)."
-          : "⭐ = הסרטון הארוך שמתנגן בדף. פרסומות וכתובות כפולות מקופלות למטה.")
-      : streams.length ? "לא ברור איזה סרטון: הפעל את הסרטון עצמו (אחרי הפרסומות) ופתח שוב." : "";
+    const help = !best ? (streams.length ? "לא ברור איזה סרטון: הפעל את הסרטון עצמו (אחרי הפרסומות) ופתח שוב." : "")
+      : best.stream ? "⭐ זרם ישיר — שלח מהר, הכתובת פגה אחרי כמה דקות. לא ירד? נסה \u201Cהסרטון בדיילימושן\u201D."
+      : direct && best.site ? "⭐ = הסרטון שמתנגן בדף. נכשל (סרטון נעול)? בחר \u201Cזרם ישיר\u201D ושלח מהר (פג אחרי כמה דקות)."
+      : "⭐ = הסרטון הארוך שמתנגן בדף. פרסומות וכתובות כפולות מקופלות למטה.";
     $("streams-help").textContent = all.size > 1
       ? help || "הדף עצמו מתאים לרוב האתרים (יוטיוב וכו'). אם הוא לא יורד, נסה נגן מוטמע או זרם."
       : "הפעל את הסרטון בדף ופתח שוב, כדי לראות גם את הזרם עצמו.";
