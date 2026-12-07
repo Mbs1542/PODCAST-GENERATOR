@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from ..media import DownloadCancelled, DownloadError, DownloadRequest, QUALITIES, download, parse_cookies
+from ..media.jellyfin import JellyfinDrop, JellyfinError, JellyfinTarget
 from ..transcribe import (
     MAX_PARALLEL,
     TRANSCRIBE_LANGUAGES,
@@ -228,8 +229,10 @@ class MediaRunner:
         store: MediaStore,
         downloader: Optional[Callable[..., List[Path]]] = None,
         transcriber_factory: Optional[Callable[[str, Callable[[str], None]], Any]] = None,
+        jellyfin: Optional[JellyfinDrop] = None,
     ) -> None:
         self.store = store
+        self.jellyfin = jellyfin or JellyfinDrop.from_env()
         self._download = downloader or download
         self._transcriber_factory = transcriber_factory or (
             lambda language, log, quality="balanced", workers=1: HebrewTranscriber(
@@ -388,8 +391,9 @@ class MediaRunner:
     def _run_download(self, item: MediaItem) -> None:
         options = item.options
         cookies = self.store.cookie_path(options.get("cookies", ""))
-        folder = Path(options["folder"]) if options.get("folder") else self.store.folder(item.id) / "files"
-        if options.get("folder"):
+        to_jellyfin = options.get("destination") == "jellyfin"
+        folder = Path(options["folder"]) if options.get("folder") and not to_jellyfin else self.store.folder(item.id) / "files"
+        if options.get("folder") and not to_jellyfin:
             self.store.append_log(item.id, f"שומר בתיקייה: {folder}")
         request = DownloadRequest(
             url=item.source,
@@ -407,11 +411,22 @@ class MediaRunner:
             log=lambda line: self.store.append_log(item.id, line),
             cancel=self._cancel.get(item.id),
         )
-        self.store.register_files(item.id, files)
         if item.title == item.source and files:  # the user gave no name: use the video's own title
             name = files[0].stem
             self.store.update(item.id, title=name if len(files) == 1 else f"{len(files)} קבצים: {name}…")
         self.store.append_log(item.id, f"הורדו {len(files)} קבצים")
+        if to_jellyfin:
+            # The home media pipeline takes the files from here into the library and rescans Jellyfin
+            self.store.update(item.id, stage="שולח לגֶ'לִיפִין")
+            try:
+                files = self.jellyfin.place(files, JellyfinTarget(**options.get("jellyfin", {})),
+                                            lambda line: self.store.append_log(item.id, line))
+            except (JellyfinError, OSError) as exc:
+                raise DownloadError(f"ההורדה הצליחה אבל השליחה לגֶ'לִיפִין נכשלה: {exc}") from exc
+            self.store.register_files(item.id, files)
+            self.store.append_log(item.id, "הקבצים יופיעו בגֶ'לִיפִין אחרי שהמערכת תסדר אותם (בדרך כלל תוך דקה-שתיים)")
+            return
+        self.store.register_files(item.id, files)
         if options.get("transcribe"):
             language = options.get("language", "he")
             for media in files:
@@ -465,6 +480,7 @@ def validate_download_options(body: Dict[str, Any]) -> Dict[str, Any]:
         "language": language if language in TRANSCRIBE_LANGUAGES else "he",
         "cookies": re.sub(r"[^\w\-]", "", str(body.get("cookies") or ""))[:40],
         "referer": str(body.get("referer") or "").strip()[:500] if str(body.get("referer") or "").startswith("http") else "",
+        "destination": "jellyfin" if body.get("destination") == "jellyfin" else "studio",
     }
 
 

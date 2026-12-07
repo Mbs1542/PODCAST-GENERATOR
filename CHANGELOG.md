@@ -2,6 +2,35 @@
 
 Every release passes the release gate first (`python -m scripts.gate`); the version lives in `src/version.py`.
 
+## [3.9.0] - 2026-12-07
+
+- Add: download inside your own browser, for videos a site locks to its player. The studio could not
+  fetch an embed-locked Dailymotion stream (403); the Chrome extension now downloads the HLS/MP4 in the
+  browser that is allowed to play it and uploads the bytes to the studio, which remuxes to mp4 (ffmpeg
+  `-c copy`) and files it in Jellyfin. New routes `/api/media/stream/{start,chunk,finish,abort}` (behind
+  the normal Access + token guard); supports clear-key AES-128 HLS and refuses DRM. yt-dlp now carries
+  `curl_cffi` and a Dailymotion-CDN profile for public streams.
+
+## [3.8.1] - 2026-12-07
+
+- Fix: before the first API key was saved the settings did not load, and the web app wrote projects,
+  downloads and exams into `outputs/` inside the app folder (in a container: the image, lost on every
+  rebuild) instead of `OUTPUT_BASE_DIR` (`/data/outputs` on the volume).
+
+## [3.8.0] - 2026-12-07
+
+- Downloads can go to Jellyfin instead of staying in the studio: "Destination" on the download form
+  (an episode of a series, existing or new, with season and episode; or a movie). The studio names each
+  video for the home media pipeline and drops it in that pipeline's incoming folder; the pipeline moves it
+  into the library and rescans Jellyfin. The next free episode number is read from the library. Configured
+  with `MBS_JELLYFIN_INCOMING` (and `MBS_JELLYFIN_TV` for series names); without them the choice is hidden.
+  New: `GET /api/media/jellyfin`, `GET /api/media/jellyfin/next`.
+- An intake API for the home Telegram bot: `GET /api/intake/jellyfin`, `POST /api/intake/download`,
+  `GET /api/intake/items/<id>`. Opened only by `Authorization: Bearer $MBS_INTAKE_TOKEN` (32+ characters),
+  which opens nothing else; the browser's login and API token do not open it. Jellyfin destination only.
+- A Chrome extension (`extensions/chrome-jellyfin`): sends the page, or a video stream the page loaded
+  (HLS, DASH, MP4), to the studio with a Jellyfin destination, from its button or the right-click menu.
+
 ## [3.7.1] - 2026-11-13
 
 - Phone app: themes (auto, dark, black, light) and six accents, a color per podcast, an equalizer while playing; iOS 26 home-screen bottom gap fixed
