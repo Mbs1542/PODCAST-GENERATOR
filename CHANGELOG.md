@@ -2,6 +2,13 @@
 
 Every release passes the release gate first (`python -m scripts.gate`); the version lives in `src/version.py`.
 
+## [3.9.2] - 2026-12-09
+
+- Add: "download to this computer" on the in-browser download page — saves the stream as a file on the
+  user's machine instead of sending it to Jellyfin, and works without a studio login. Plain files and
+  single-track HLS save as one file; an embed-locked stream whose audio is a separate rendition saves
+  as two files (the browser cannot mux). Client-only; no server change. Chrome extension 1.6.0.
+
 ## [3.9.1] - 2026-12-07
 
 - Fix: in-browser downloads had no sound. HLS usually carries audio as a separate rendition, and the

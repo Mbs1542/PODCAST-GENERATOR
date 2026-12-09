@@ -276,6 +276,94 @@ async function run() {
   }
 }
 
+// ------------------------------------------------------------------ download to this computer (no studio)
+
+// Gather a stream (plain file, or HLS init + segments, decrypted if clear-key) into an array of byte
+// chunks. Same fetching as the upload path, but kept in memory to hand to the browser's downloader.
+async function collect(src, onProgress) {
+  const parts = [];
+  if (src.kind === "file") {
+    const res = await fetch(src.url, { credentials: "include", cache: "no-store" });
+    if (!res.ok) throw new Error(`הזרם סירב (${res.status})`);
+    const total = +(res.headers.get("content-length") || 0);
+    const reader = res.body.getReader();
+    let got = 0;
+    for (;;) {
+      if (cancelled) throw new Error("בוטל");
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.byteLength;
+      onProgress(total ? got / total : 0, total ? `מוריד… ${(got / 1048576).toFixed(0)}MB מתוך ${(total / 1048576).toFixed(0)}MB` : `מוריד… ${(got / 1048576).toFixed(0)}MB`);
+    }
+  } else {
+    if (src.init) parts.push(await fetchBytes(src.init));
+    const n = src.segments.length;
+    for (let i = 0; i < n; i++) {
+      if (cancelled) throw new Error("בוטל");
+      const seg = src.segments[i];
+      let bytes = await fetchBytes(seg.url, seg.byterange);
+      if (seg.key) bytes = await decrypt(bytes, seg);
+      parts.push(bytes);
+      onProgress((i + 1) / n, `${src.label || "וידאו"}… קטע ${i + 1} מתוך ${n}`);
+    }
+  }
+  return parts;
+}
+
+function saveToDisk(parts, filename) {
+  const url = URL.createObjectURL(new Blob(parts));
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// A filename for the saved file: the series/episode the user typed, else the page/stream's own name.
+function diskName() {
+  const kind = document.querySelector("input[name=kind]:checked").value;
+  let base = "";
+  if (kind === "episode" && $("series").value.trim()) {
+    const s = $("season").value, e = $("episode-no").value;
+    base = $("series").value.trim() + (s ? ` S${String(s).padStart(2, "0")}` : "") + (e ? `E${String(e).padStart(2, "0")}` : "");
+  } else if (kind === "movie" && $("title").value.trim()) {
+    base = $("title").value.trim() + ($("year").value ? ` (${$("year").value})` : "");
+  }
+  if (!base) {
+    const src = (job.page || job.url).split("?")[0].split("/").pop() || "video";
+    base = decodeURIComponent(src).replace(/\.(m3u8|mpd)$/i, "") || "video";
+  }
+  return base.replace(/[\/\\:*?"<>|]+/g, "_").replace(/\.(mp4|mkv|webm|m4v|ts|mov)$/i, "").slice(0, 120) || "video";
+}
+
+async function runToDisk() {
+  $("form").hidden = true; $("progress").hidden = false; $("cancel").hidden = false;
+  cancelled = false; say("result", "");
+  let stream;
+  try { setBar(0, "קורא את הזרם…"); stream = await resolveStream(job.url); }
+  catch (err) { $("progress").hidden = true; $("form").hidden = false; return say("result", err.message, "bad"); }
+  const name = diskName();
+  const ext = stream.container || "mp4";
+  try {
+    if (stream.audio) {
+      // The browser can't mux two renditions, so video and audio are saved as two files.
+      const v = await collect({ ...stream, label: "וידאו" }, (f, t) => setBar(f * 0.9, t));
+      saveToDisk(v, `${name}.video.${ext}`);
+      const a = await collect({ ...stream.audio, label: "אודיו" }, (f) => setBar(0.9 + f * 0.1, `מוריד אודיו… ${Math.round(f * 100)}%`));
+      saveToDisk(a, `${name}.audio.${stream.audio.container || "m4a"}`);
+      $("cancel").hidden = true;
+      return say("result", `✅ נשמרו 2 קבצים (וידאו + אודיו בנפרד — הדפדפן לא ממזג; לאיחוד השתמש בכפתור לג'ליפין או ב-ffmpeg).`, "ok");
+    }
+    const parts = await collect(stream, (f, t) => setBar(f, t));
+    saveToDisk(parts, `${name}.${ext}`);
+    $("cancel").hidden = true;
+    return say("result", `✅ נשמר למחשב: ${name}.${ext}`, "ok");
+  } catch (err) {
+    $("progress").hidden = true;
+    if (err.message !== "בוטל") { $("form").hidden = false; return say("result", `ההורדה נכשלה: ${err.message}`, "bad"); }
+    return say("result", "בוטל.", "");
+  }
+}
+
 // ------------------------------------------------------------------ form helpers (series + next episode)
 
 function showKind() {
@@ -295,19 +383,19 @@ async function nextHint() {
 }
 
 async function loadForm() {
-  try {
-    await readToken();
-  } catch (_) {
-    $("login").hidden = false;
-    return;
+  $("form").hidden = false; // the form is always shown — saving to this computer needs no studio login
+  let token_ok = true;
+  try { await readToken(); } catch (_) { token_ok = false; }
+  if (!token_ok) {
+    $("login").hidden = false; $("start").hidden = true;
+    return say("result", "להורדה למחשב אין צורך להתחבר. לשליחה לג'ליפין — התחבר לאולפן ורענן.", "");
   }
   let media;
   try { media = await api("/media"); } catch (err) {
-    if (err.message === "login") { $("login").hidden = false; return; }
-    say("result", err.message, "bad"); return;
+    if (err.message === "login") { $("login").hidden = false; $("start").hidden = true; return say("result", "להורדה למחשב אין צורך להתחבר. לג'ליפין — התחבר ורענן.", ""); }
+    return say("result", err.message, "bad");
   }
-  if (!media.jellyfin) { say("result", "היעד ג'ליפין כבוי בשרת", "bad"); return; }
-  $("form").hidden = false;
+  if (!media.jellyfin) { $("start").hidden = true; return say("result", "היעד ג'ליפין כבוי — אפשר רק להוריד למחשב", ""); }
   try {
     series = (await api("/media/jellyfin")).series || [];
     $("series-list").innerHTML = series.map((s) => `<option value="${esc(s.name)}">`).join("");
@@ -333,6 +421,7 @@ async function init() {
   });
   $("season").addEventListener("change", nextHint);
   $("start").addEventListener("click", run);
+  $("to-disk").addEventListener("click", runToDisk);
   $("cancel").addEventListener("click", () => { cancelled = true; say("result", "מבטל…"); });
   $("open-studio").addEventListener("click", () => chrome.tabs.create({ url: `${server}/` }));
   showKind();
