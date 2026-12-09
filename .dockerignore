@@ -20,3 +20,12 @@ src/*.egg-info/
 assets/c__Users_*
 installer/*
 !installer/constraints.txt
+
+# Local virtualenvs (1.9 GB of macOS wheels): the image installs its own with pip,
+# and a mac .venv under /app could even be put on sys.path by system_monitor.py
+.venv*/
+venv/
+# Editor and test leftovers
+.pytest_cache/
+.cursor/
+c:*
